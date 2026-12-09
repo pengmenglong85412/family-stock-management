@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}期初库存录入{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>期初库存录入</h2>
+    <p>首次使用系统时，录入家庭已有的物资库存（独立于购买记录）</p>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+    <!-- 录入表单 -->
+    <form method="post" class="card" id="openingForm">
+        <div class="card-title">录入期初库存</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>物品 *</label>
+                <select name="item_id" class="form-control" required>
+                    <option value="">请选择...</option>
+                    {% for item in items %}
+                    <option value="{{ item.item_id }}">{{ item.name }} ({{ item.unit }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>数量 *</label>
+                <input type="number" step="0.01" name="quantity" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>录入日期</label>
+                <input type="date" name="opening_date" class="form-control" value="{{ now().strftime('%Y-%m-%d') if now else '' }}">
+            </div>
+            <div class="form-group">
+                <label>来源说明</label>
+                <input type="text" name="source" class="form-control" value="家庭现有物资盘点录入">
+            </div>
+            <div class="form-group" style="grid-column: span 2;">
+                <label>备注</label>
+                <textarea name="note" class="form-control"></textarea>
+            </div>
+        </div>
+        <div style="margin-top:16px;">
+            <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+    </form>
+
+    <!-- 已有期初库存 -->
+    <div class="card">
+        <div class="card-title">已有期初库存记录 ({{ openings|length }})</div>
+        {% if openings %}
+        <table>
+            <thead><tr><th>物品</th><th>数量</th><th>日期</th></tr></thead>
+            <tbody>
+                {% for o in openings[:20] %}
+                <tr>
+                    <td>{{ o.item_name }}</td>
+                    <td>{{ o.quantity }} {{ o.unit }}</td>
+                    <td>{{ o.opening_date }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state"><div class="icon">📥</div><div class="title">还没有录入期初库存</div></div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.getElementById('openingForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const fd = new FormData(this);
+    fetch('', {method:'POST', body:fd}).then(r=>r.json()).then(d=>{
+        alert(d.message); location.reload();
+    });
+});
+</script>
+{% endblock %}

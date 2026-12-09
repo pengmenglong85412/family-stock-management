@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}退货记录{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>退货记录</h2>
+    <p>退货出库会减少对应物品的真实库存。</p>
+</div>
+<div style="display:grid; grid-template-columns: 1fr 1.2fr; gap:16px;">
+    <form method="post" class="card" id="returnForm">
+        <div class="card-title">新增退货</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>物品 *</label>
+                <select name="item_id" class="form-control" required>
+                    {% for it in items %}<option value="{{ it.item_id }}">{{ it.name }} ({{ it.unit }})</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>日期</label>
+                <input type="date" name="return_date" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>数量 *</label>
+                <input type="number" step="0.01" min="0.01" name="quantity" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>原因</label>
+                <select name="reason" class="form-control">
+                    <option>质量问题</option><option>临近保质期</option><option>购买失误</option><option>其他</option>
+                </select>
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+                <label>备注</label>
+                <input type="text" name="note" class="form-control">
+            </div>
+        </div>
+        <div style="margin-top:12px;"><button type="submit" class="btn btn-secondary">保存退货</button></div>
+    </form>
+    <div class="card">
+        <div class="card-title">历史退货 ({{ returns|length }})</div>
+        {% if returns %}
+        <table>
+            <thead><tr><th>日期</th><th>物品</th><th>数量</th><th>原因</th></tr></thead>
+            <tbody>
+                {% for r in returns[:15] %}
+                <tr>
+                    <td>{{ r.return_date }}</td>
+                    <td>{{ r.name }}</td>
+                    <td>{{ r.quantity }} {{ r.unit }}</td>
+                    <td><span class="badge badge-default">{{ r.reason or '-' }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<div class="empty-state"><div class="icon">📦</div><div class="title">暂无退货记录</div></div>{% endif %}
+    </div>
+</div>
+<script>
+document.getElementById('returnForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    fetch('', {method: 'POST', body: new FormData(this)}).then(r => r.json()).then(d => {
+        if (window.showToast) showToast(d.message, d.success ? 'success' : 'error');
+        else alert(d.message);
+        if (d.success) setTimeout(() => location.reload(), 500);
+    });
+});
+</script>
+{% endblock %}

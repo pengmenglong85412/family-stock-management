@@ -1,0 +1,29 @@
+
+{% extends 'base.html' %}
+{% block title %}消耗记录{% endblock %}
+{% block content %}
+<div class="page-header"><h2>日常消耗记录</h2><p>共 {{ total }} 条记录</p></div>
+<div class="toolbar">
+    <a href="{{ url_for('usage.add_usage') }}" class="btn btn-primary">+ 新增消耗</a>
+    <a href="{{ url_for('usage.waste_record') }}" class="btn btn-secondary">⚠️ 报损/浪费</a>
+    <a href="{{ url_for('usage.return_record') }}" class="btn btn-secondary">↩️ 退货</a>
+    <input type="text" value="{{ search }}" placeholder="搜索..." class="form-control" style="width:200px;"
+           onkeydown="if(event.key=='Enter')location.href='?search='+this.value">
+</div>
+<div class="table-wrap">
+<table>
+    <thead><tr><th>时间</th><th>物品</th><th>数量</th><th>类型</th><th>备注</th></tr></thead>
+    <tbody>
+        {% for u in records %}
+        <tr>
+            <td>{{ u.used_at }}</td>
+            <td>{{ u.item_name }}</td>
+            <td>{{ u.quantity }} {{ u.unit }}</td>
+            <td><span class="badge badge-default">{{ u.usage_type }}</span></td>
+            <td class="text-sm">{{ u.note or '-' }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

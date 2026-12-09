@@ -1,0 +1,3 @@
+﻿return_id,item_id,item_name,return_date,quantity,unit,reason,note,is_demo_data
+RT001,I008,猪肉,2026-10-12,0.5,kg,质量问题,模拟退货,True
+RT002,I025,牛奶,2026-11-03,1,盒,临近保质期,模拟退货,True

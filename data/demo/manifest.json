@@ -1,0 +1,42 @@
+{
+  "package_name": "家庭物资智能管理系统演示数据包",
+  "version": "3.0 (去价格版)",
+  "simulated": true,
+  "date_range": {
+    "records_start": "2026-09-01",
+    "usage_end": "2026-12-08",
+    "meal_plan_start": "2026-12-09",
+    "meal_plan_end": "2026-12-15"
+  },
+  "counts": {
+    "items": 50,
+    "opening_inventory": 50,
+    "purchase_batches": 130,
+    "usage_records": 2301,
+    "waste_records": 30,
+    "returns": 2,
+    "recipes": 63,
+    "recipe_ingredient_links": 166,
+    "meal_plan_items": 21
+  },
+  "files": [
+    "物品基础信息.csv",
+    "期初库存.csv",
+    "购买批次.csv",
+    "历史消耗记录.csv",
+    "浪费记录.csv",
+    "退货记录.csv",
+    "菜谱主表.csv",
+    "菜谱食材关联.csv",
+    "示例菜单计划.csv"
+  ],
+  "notice": "All records are simulated for demonstration and testing only.",
+  "fixes_applied": [
+    "自动计算期初库存，消除所有负库存",
+    "为所有购买批次补充合理保质期",
+    "菜谱扩展至 63 道，川渝菜为重点，含食材用量",
+    "新增退货记录示例",
+    "新增期初库存表",
+    "全面移除参考单价、购买单价、总金额、折扣、浪费成本、退款金额等价格字段"
+  ]
+}

@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if item %}编辑物品{% else %}新增物品{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('items.list_items') }}" class="text-sm">← 返回物品列表</a>
+    <h2 style="margin-top:8px;">{% if item %}编辑物品{% else %}新增物品{% endif %}</h2>
+    <p>只需填写名称、分类和计量单位即可创建物品；数量通过期初库存或购买入库录入。</p>
+</div>
+
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<form method="post" class="card" style="max-width:760px;">
+    <div class="form-grid">
+        <div class="form-group">
+            <label>物品名称 *</label>
+            <input type="text" name="name" class="form-control" value="{{ item.name if item else '' }}"
+                   placeholder="例如：大米、洗衣液" required>
+        </div>
+        <div class="form-group">
+            <label>物品分类 *</label>
+            <select name="category" class="form-control" required>
+                {% for c in categories %}
+                    <option value="{{ c }}" {% if item and item.category == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>计量单位 *</label>
+            <input type="text" name="unit" class="form-control" value="{{ item.unit if item else '' }}"
+                   placeholder="个 / 包 / 瓶 / 盒 / 千克 / 升" required>
+        </div>
+    </div>
+
+    <details class="more-info">
+        <summary>更多信息（选填）</summary>
+        <div class="form-grid mt-2">
+            <div class="form-group">
+                <label>规格</label>
+                <input type="text" name="specification" class="form-control"
+                       value="{{ item.specification if item else '' }}" placeholder="例如：5kg/袋">
+            </div>
+            <div class="form-group">
+                <label>名称别名</label>
+                <input type="text" name="alias" class="form-control"
+                       value="{{ item.alias if item else '' }}" placeholder="例如：西红柿 / 番茄">
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+                <label>储存说明</label>
+                <textarea name="storage_note" class="form-control"
+                          placeholder="例如：阴凉干燥处保存">{{ item.storage_note if item else '' }}</textarea>
+            </div>
+        </div>
+    </details>
+
+    <div style="margin-top:20px; display:flex; gap:10px;">
+        <button type="submit" class="btn btn-primary">保存</button>
+        <a href="{{ url_for('items.list_items') }}" class="btn btn-secondary">取消</a>
+    </div>
+</form>
+{% endblock %}

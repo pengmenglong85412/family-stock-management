@@ -1,0 +1,357 @@
+{% extends 'base.html' %}
+
+{% block title %}物品与库存{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>物品与库存</h2>
+        <p>物品信息、真实库存、入库与领用都在这一页完成</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ url_for('inventory.opening_inventory') }}" class="btn btn-secondary">期初库存</a>
+        <a href="{{ url_for('inventory.adjust_stock') }}" class="btn btn-secondary">盘点调整</a>
+        <a href="{{ url_for('items.add_item') }}" class="btn btn-primary">+ 新增物品</a>
+    </div>
+</div>
+<div class="toolbar">
+    <form method="get" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="hidden" name="view" value="{{ view }}">
+        <input type="text" name="search" value="{{ search }}" placeholder="搜索名称或别名..." class="form-control" style="width:200px;">
+        <select name="category" class="form-control" style="width:130px;">
+            <option value="">全部分类</option>
+            {% for c in categories %}<option value="{{ c }}" {% if c == selected_category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+        <select name="status" class="form-control" style="width:120px;">
+            <option value="">全部状态</option>
+            <option value="active" {% if status == 'active' %}selected{% endif %}>启用中</option>
+            <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>已停用</option>
+        </select>
+        <button type="submit" class="btn btn-secondary">筛选</button>
+    </form>
+    <div style="margin-left:auto; display:flex; gap:6px;">
+        <a href="{{ url_for('items.list_items', view='table', search=search, category=selected_category, status=status) }}"
+           class="btn btn-sm {% if view != 'card' %}btn-primary{% else %}btn-secondary{% endif %}">表格</a>
+        <a href="{{ url_for('items.list_items', view='card', search=search, category=selected_category, status=status) }}"
+           class="btn btn-sm {% if view == 'card' %}btn-primary{% else %}btn-secondary{% endif %}">卡片</a>
+    </div>
+</div>
+
+<!-- 批量操作栏 -->
+<div id="batchBar" class="batch-bar">
+    <span>已选择 <strong id="selectedCount">0</strong> 项</span>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="batchAction('deactivate')">批量停用</button>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="batchAction('activate')">批量启用</button>
+    <button type="button" class="btn btn-sm btn-danger" onclick="batchAction('delete')">批量删除</button>
+    <button type="button" class="btn btn-sm btn-ghost" onclick="clearSelection()">取消选择</button>
+</div>
+
+{% if items %}
+<div class="table-wrap" id="tableView" {% if view == 'card' %}style="display:none;"{% endif %}>
+<table>
+    <thead>
+        <tr>
+            <th style="width:36px;"><input type="checkbox" id="checkAll" title="全选/取消全选"></th>
+            <th>名称</th><th>分类</th><th>单位</th><th>当前库存</th><th>状态</th><th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in items %}
+        <tr>
+            <td><input type="checkbox" class="item-check" value="{{ item.item_id }}"></td>
+            <td>
+                <a href="{{ url_for('items.item_detail', item_id=item.item_id) }}">{{ item.name }}</a>
+                {% if item.alias %}<br><span class="text-sm text-muted">别名: {{ item.alias }}</span>{% endif %}
+            </td>
+            <td><span class="badge badge-info">{{ item.category }}</span></td>
+            <td>{{ item.unit }}</td>
+            <td>
+                <strong>{{ item.current_stock }}</strong>
+                {% if item.current_stock <= 0 %}<span class="status-empty">缺货</span>{% endif %}
+            </td>
+            <td>
+                {% if item.is_active %}<span class="badge badge-success">启用</span>
+                {% else %}<span class="badge badge-default">停用</span>{% endif %}
+            </td>
+            <td>
+                <div class="row-actions">
+                    <button class="btn btn-sm btn-primary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
+                            data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
+                            onclick="openStock(this, 'inbound')">入库</button>
+                    <button class="btn btn-sm btn-secondary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
+                            data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
+                            onclick="openStock(this, 'consume')">领用</button>
+                    <a href="{{ url_for('items.edit_item', item_id=item.item_id) }}" class="btn btn-sm btn-secondary">编辑</a>
+                    {% if item.is_active %}
+                    <button class="btn btn-sm btn-secondary" onclick="toggleActive('{{ item.item_id }}', '{{ item.name }}', false)">停用</button>
+                    {% else %}
+                    <button class="btn btn-sm btn-secondary" onclick="toggleActive('{{ item.item_id }}', '{{ item.name }}', true)">启用</button>
+                    {% endif %}
+                    <button class="btn btn-sm btn-danger" onclick="deleteItem('{{ item.item_id }}', '{{ item.name }}')">删除</button>
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<div id="cardView" class="item-card-grid" {% if view != 'card' %}style="display:none;"{% endif %}>
+    {% for item in items %}
+    <div class="item-card">
+        <div class="flex justify-between align-center">
+            <label class="text-sm text-muted">
+                <input type="checkbox" class="item-check" value="{{ item.item_id }}"> 选择
+            </label>
+            {% if item.is_active %}<span class="badge badge-success">启用</span>
+            {% else %}<span class="badge badge-default">停用</span>{% endif %}
+        </div>
+        <div style="font-size:16px; font-weight:600; margin:8px 0 4px;">
+            <a href="{{ url_for('items.item_detail', item_id=item.item_id) }}">{{ item.name }}</a>
+        </div>
+        <div class="text-sm text-muted">{{ item.category }} · {{ item.unit }}</div>
+        <div class="mt-2">当前库存：
+            <strong>{{ item.current_stock }} {{ item.unit }}</strong>
+            {% if item.current_stock <= 0 %}<span class="badge badge-danger">缺货</span>{% endif %}
+        </div>
+        <div class="mt-2 flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-primary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
+                    data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
+                    onclick="openStock(this, 'inbound')">入库</button>
+            <button class="btn btn-sm btn-secondary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
+                    data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
+                    onclick="openStock(this, 'consume')">领用</button>
+            <a href="{{ url_for('items.edit_item', item_id=item.item_id) }}" class="btn btn-sm btn-secondary">编辑</a>
+            {% if item.is_active %}
+            <button class="btn btn-sm btn-secondary" onclick="toggleActive('{{ item.item_id }}', '{{ item.name }}', false)">停用</button>
+            {% else %}
+            <button class="btn btn-sm btn-secondary" onclick="toggleActive('{{ item.item_id }}', '{{ item.name }}', true)">启用</button>
+            {% endif %}
+            <button class="btn btn-sm btn-danger" onclick="deleteItem('{{ item.item_id }}', '{{ item.name }}')">删除</button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if total > page_size %}
+<div class="pagination">
+    {% for p in range(1, (total // page_size) + 2) %}
+        {% if p <= (total + page_size - 1) // page_size %}
+        <a href="{{ url_for('items.list_items', page=p, view=view, search=search, category=selected_category, status=status) }}"
+           class="{% if p == page %}active{% endif %}">{{ p }}</a>
+        {% endif %}
+    {% endfor %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="empty-state">
+    <div class="icon">📦</div>
+    <div class="title">还没有符合条件的物品</div>
+    <div class="desc">可以调整筛选条件，或先新增一个物品。</div>
+</div>
+{% endif %}
+
+<!-- 入库 / 领用 弹窗 -->
+<div id="stockModal" class="modal-mask" style="display:none;">
+    <div class="modal">
+        <div class="modal-title" id="stockTitle">入库</div>
+        <div class="modal-desc" id="stockDesc"></div>
+        <div class="form-group mt-3">
+            <label>数量 <span id="stockUnit"></span></label>
+            <input type="number" id="stockQty" class="form-control" value="1" inputmode="decimal">
+        </div>
+        <div class="form-group" id="expiryWrap">
+            <label>保质期至（选填）</label>
+            <input type="date" id="stockExpiry" class="form-control">
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeStock()">取消</button>
+            <button type="button" class="btn btn-primary" id="stockConfirm" onclick="submitStock()">确定</button>
+        </div>
+    </div>
+</div>
+
+<script>
+var stockState = null;
+
+function openStock(btn, action) {
+    stockState = {id: btn.dataset.id, action: action};
+    var unit = btn.dataset.unit || '';
+    var discrete = btn.dataset.discrete === '1';
+    document.getElementById('stockTitle').textContent =
+        (action === 'inbound' ? '入库' : '领用') + ' - ' + (btn.dataset.name || '');
+    document.getElementById('stockDesc').textContent =
+        '单位：' + unit + (discrete ? '，该单位为离散单位，请填写整数。' : '，可填写小数。');
+    document.getElementById('stockUnit').textContent = unit;
+    var qty = document.getElementById('stockQty');
+    qty.value = '1';
+    qty.step = discrete ? '1' : '0.01';
+    qty.min = discrete ? '1' : '0.001';
+    document.getElementById('expiryWrap').style.display = action === 'inbound' ? '' : 'none';
+    document.getElementById('stockExpiry').value = '';
+    document.getElementById('stockModal').style.display = 'flex';
+    setTimeout(function () { qty.focus(); qty.select(); }, 50);
+}
+
+function closeStock() {
+    stockState = null;
+    document.getElementById('stockModal').style.display = 'none';
+}
+
+function submitStock() {
+    if (!stockState) return;
+    var qty = document.getElementById('stockQty').value;
+    if (!qty || Number(qty) <= 0) {
+        if (window.showToast) showToast('请输入大于 0 的数量。', 'warning');
+        return;
+    }
+    var payload = {quantity: qty};
+    if (stockState.action === 'inbound') {
+        payload.expiry_date = document.getElementById('stockExpiry').value;
+    }
+    fetch('/items/' + stockState.id + '/' + stockState.action, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); }).then(function (d) {
+        if (window.showToast) showToast(d.message, d.success ? 'success' : 'error');
+        else alert(d.message);
+        if (d.success) {
+            closeStock();
+            setTimeout(function () { location.reload(); }, 500);
+        }
+    }).catch(function () {
+        if (window.showToast) showToast('操作失败，请稍后重试。', 'error');
+    });
+}
+
+document.getElementById('stockQty').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') submitStock();
+});
+document.getElementById('stockModal').addEventListener('click', function (e) {
+    if (e.target === this) closeStock();
+});
+
+function allChecks() {
+    return Array.prototype.slice.call(document.querySelectorAll('.item-check'));
+}
+function refreshBatchBar() {
+    const selected = allChecks().filter(c => c.checked);
+    document.getElementById('selectedCount').textContent = selected.length;
+    document.getElementById('batchBar').classList.toggle('show', selected.length > 0);
+    const master = document.getElementById('checkAll');
+    if (master) {
+        master.checked = selected.length > 0 && selected.length === allChecks().length;
+        master.indeterminate = selected.length > 0 && selected.length < allChecks().length;
+    }
+}
+function clearSelection() {
+    allChecks().forEach(c => c.checked = false);
+    refreshBatchBar();
+}
+function deleteItem(id, name) {
+    if (!confirm('确定彻底删除 "' + name + '" 吗？仅无历史记录的物品可以删除，删除后不可恢复。')) return;
+    fetch('/items/' + id + '/delete', {method: 'POST'})
+        .then(r => r.json())
+        .then(d => {
+            if (d.action === 'has_history') {
+                if (confirm(d.message + '\n\n是否改为「停用」？停用后历史记录保留，可随时启用。')) {
+                    toggleActive(id, name, false);
+                }
+                return;
+            }
+            if (window.showToast) showToast(d.message, d.success ? 'success' : 'error');
+            else alert(d.message);
+            if (d.success) setTimeout(() => location.reload(), 600);
+        });
+}
+
+function toggleActive(id, name, active) {
+    var tip = active ? '确定启用 "' + name + '" 吗？' : '确定停用 "' + name + '" 吗？停用后历史记录保留，可随时启用。';
+    if (!confirm(tip)) return;
+    fetch('/items/' + id + '/' + (active ? 'activate' : 'deactivate'), {method: 'POST'})
+        .then(r => r.json())
+        .then(d => {
+            if (window.showToast) showToast(d.message, d.success ? 'success' : 'error');
+            else alert(d.message);
+            if (d.success) setTimeout(() => location.reload(), 600);
+        });
+}
+
+function doBatch(action, ids) {
+    if (window.__batchRunning) return;
+    window.__batchRunning = true;
+    fetch('/items/batch', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ids: ids, action: action})
+    })
+        .then(r => r.json())
+        .then(d => {
+            window.__batchRunning = false;
+            var changed = (d.deleted || 0) + (d.deactivated || 0) + (d.activated || 0);
+            var type = (d.failed && d.failed.length) ? 'error'
+                : (changed === 0 ? 'warning' : (d.skipped_history ? 'warning' : 'success'));
+            if (window.showToast) showToast(d.message, type);
+            else alert(d.message);
+            if (changed > 0) setTimeout(() => location.reload(), 700);
+        })
+        .catch(function () {
+            window.__batchRunning = false;
+            if (window.showToast) showToast('操作失败，请稍后重试。', 'error');
+        });
+}
+
+function batchAction(action) {
+    if (window.__batchRunning) return;
+    const ids = allChecks().filter(c => c.checked).map(c => c.value);
+    if (!ids.length) {
+        (window.showToast || alert)('请先选择要操作的物品。');
+        return;
+    }
+    if (action === 'delete') {
+        window.__batchRunning = true;
+        fetch('/items/batch/preview', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ids: ids})
+        })
+            .then(r => r.json())
+            .then(d => {
+                window.__batchRunning = false;
+                if (d.deletable === 0) {
+                    var tip = '已选 ' + ids.length + ' 个物品，但全部有历史记录，无法彻底删除。\n'
+                        + '如需隐藏，请使用「批量停用」（可随时启用）。';
+                    if (window.showToast) showToast('没有可删除的物品：全部有历史记录，请改用批量停用。', 'warning');
+                    else alert(tip);
+                    return;
+                }
+                var msg = '已选 ' + ids.length + ' 个物品：\n'
+                    + '· 可彻底删除：' + d.deletable + ' 个\n'
+                    + '· 有历史记录不可删除：' + d.has_history + ' 个';
+                if (d.missing) msg += '\n· 已不存在：' + d.missing + ' 个';
+                msg += '\n\n只会删除无历史记录的物品，其余保持不变。确定继续吗？';
+                if (confirm(msg)) doBatch('delete', ids);
+            })
+            .catch(function () {
+                window.__batchRunning = false;
+                if (window.showToast) showToast('预览失败，请稍后重试。', 'error');
+            });
+        return;
+    }
+    const label = action === 'deactivate' ? '批量停用（历史记录保留，可恢复）' : '批量启用';
+    if (!confirm('确定对已选的 ' + ids.length + ' 个物品执行「' + label + '」吗？')) return;
+    doBatch(action, ids);
+}
+document.addEventListener('DOMContentLoaded', function () {
+    const master = document.getElementById('checkAll');
+    if (master) {
+        master.addEventListener('change', function () {
+            allChecks().forEach(c => c.checked = master.checked);
+            refreshBatchBar();
+        });
+    }
+    allChecks().forEach(c => c.addEventListener('change', refreshBatchBar));
+});
+</script>
+{% endblock %}

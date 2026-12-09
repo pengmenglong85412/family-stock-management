@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block title %}菜单生成结果{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>菜单计划生成结果</h2>
+        <p>
+            {{ start_date }} 起 {{ days }} 天 · {{ people }} 人份 ·
+            {% if mode == 'leftover' %}按我填写的剩菜规划{% else %}按库存推荐{% endif %}
+        </p>
+    </div>
+</div>
+
+{% if error %}
+<div class="alert alert-warning">{{ error }}</div>
+{% endif %}
+{% if saved %}
+<div class="alert alert-success">已保存 {{ saved_count }} 个餐次到菜单计划。</div>
+{% elif plan_items %}
+<div class="alert alert-warning">已生成预览，但未写入数据库，请稍后重试或检查数据库状态。</div>
+{% endif %}
+
+{% if mode == 'leftover' and leftovers %}
+<div class="card" style="padding:14px 18px;">
+    <div class="card-title" style="margin-bottom:8px;"><span>本次使用的食材</span></div>
+    <div class="flex gap-2 flex-wrap">
+        {% for l in leftovers %}
+        <span class="badge badge-info">{{ l.name }}{% if l.quantity %} · {{ l.quantity }}{{ l.unit }}{% endif %}</span>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if plan_items %}
+<div class="section-grid">
+    {% for date, group in plan_items|groupby('plan_date') %}
+    <div class="card">
+        <div class="card-title"><span>{{ date }}</span></div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+            {% for p in group %}
+            <div style="background:var(--surface-soft); padding:12px 14px; border-radius:10px;">
+                <div class="flex justify-between align-center">
+                    <div>
+                        <div class="text-sm text-muted">{{ p.meal_type }}</div>
+                        <a href="{{ url_for('recipes.recipe_detail', recipe_id=p.recipe_id) }}">{{ p.recipe_name }}</a>
+                    </div>
+                    <span class="badge badge-default">匹配度 {{ (p.match_score * 100)|int }}%</span>
+                </div>
+                {% if mode == 'leftover' %}
+                <div class="text-sm mt-1">
+                    <span class="text-muted">用到：</span>{{ p.used_leftovers|join('、') or '—' }}
+                    {% if p.missing_ings %}
+                    <br><span class="text-muted">还缺：</span>{{ p.missing_ings|join('、') }}
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="icon"><svg><use href="#i-recipe"/></svg></div>
+    <div class="title">没有生成菜单</div>
+    <div class="desc">可以调整计划天数、排除食材，或先补充库存与菜谱食材关联。</div>
+</div>
+{% endif %}
+
+<div class="toolbar">
+    <a href="{{ url_for('mealplan.list_plans', start_date=start_date, days=days) }}" class="btn btn-primary">查看完整计划</a>
+    <a href="{{ url_for('mealplan.generate_plan', mode=mode) }}" class="btn btn-secondary">重新生成</a>
+</div>
+{% endblock %}

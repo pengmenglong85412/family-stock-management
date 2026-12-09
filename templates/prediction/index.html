@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}需求预测{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>消耗趋势估算</h2>
+    <p>基于近30天消耗记录的加权移动平均，估算日均消耗与预计可用天数，并标注样本量与可靠性。</p>
+</div>
+
+<div class="toolbar">
+    <span class="text-sm text-muted">估算窗口：</span>
+    <div class="segmented">
+        <a class="{% if not selected_window %}active{% endif %}" href="{{ url_for('prediction.index') }}">默认</a>
+        {% for w in [30, 90, 180, 365] %}
+        <a class="{% if selected_window == w %}active{% endif %}" href="{{ url_for('prediction.index', window=w) }}">{{ w }}天</a>
+        {% endfor %}
+    </div>
+    <span class="text-sm text-muted">默认：食品 30 天，其他物品 90 天</span>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="label">可估算物品</div><div class="value accent">{{ estimated_count }}</div></div>
+    <div class="stat-card"><div class="label">样本较充足</div><div class="value success">{{ reliable_count }}</div></div>
+    <div class="stat-card"><div class="label">数据不足</div><div class="value warning">{{ low_data }}</div></div>
+</div>
+
+<div class="alert alert-info">
+    预测仅作参考：有消耗记录的天数不足窗口的 30% 时标记为“数据不足”。食品适合观察短期消耗，日用品建议结合更长的周/月周期查看。
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table>
+    <thead>
+        <tr>
+            <th>物品</th><th>分类</th><th>当前库存</th><th>估算窗口</th><th>加权日均消耗</th>
+            <th>有记录天数</th><th>预计可用</th><th>可靠性</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for s in rows %}
+        <tr>
+            <td><a href="{{ url_for('prediction.detail', item_id=s.item_id) }}">{{ s.name }}</a></td>
+            <td>{{ s.category }}</td>
+            <td>{{ s.current_stock }} {{ s.unit }}</td>
+            <td>{{ s.window }}天</td>
+            <td>{{ s.daily_avg }} {{ s.unit }}/天</td>
+            <td>{{ s.data_days }} 天</td>
+            <td>
+                {% if s.exhaustion %}
+                    {{ s.exhaustion.date }}
+                    <span class="text-sm text-muted">（约 {{ s.exhaustion.days_left }} 天）</span>
+                {% else %}<span class="text-muted">库存已耗尽</span>{% endif %}
+            </td>
+            <td>
+                {% if s.reliable %}<span class="badge badge-success">样本充足</span>
+                {% else %}<span class="badge badge-warning">数据不足</span>{% endif %}
+                {% if s.anomaly %}<span class="badge badge-danger">近期消耗偏高</span>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="icon">🔮</div>
+    <div class="title">暂无可估算的物品</div>
+    <div class="desc">先记录一段时间的日常消耗，系统才能生成趋势估算。</div>
+</div>
+{% endif %}
+{% endblock %}

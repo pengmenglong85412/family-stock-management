@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}购买记录{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>购买记录</h2>
+    <p>共 {{ total }} 条购买入库记录</p>
+</div>
+<div class="toolbar">
+    <a href="{{ url_for('purchases.add_purchase') }}" class="btn btn-primary">+ 新增购买</a>
+    <form method="get" style="display:flex; gap:8px;">
+        <input type="text" name="search" value="{{ search }}" placeholder="搜索物品或单号..." class="form-control" style="width:220px;">
+        <button type="submit" class="btn btn-secondary">搜索</button>
+    </form>
+</div>
+{% if purchases %}
+<div class="table-wrap">
+<table>
+    <thead><tr><th>购买日期</th><th>物品</th><th>数量</th><th>生产日期</th><th>保质期至</th><th>备注</th></tr></thead>
+    <tbody>
+        {% for p in purchases %}
+        <tr>
+            <td>{{ p.purchase_date }}</td>
+            <td>{{ p.item_name }}</td>
+            <td>{{ p.quantity }} {{ p.unit }}</td>
+            <td>{{ p.production_date or '-' }}</td>
+            <td>{{ p.expiry_date or '未填写' }}</td>
+            <td class="text-sm">{{ p.batch_note or '-' }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state"><div class="icon">🛒</div><div class="title">暂无购买记录</div>
+    <div class="desc">记录购买入库后，库存会自动增加。</div></div>
+{% endif %}
+{% endblock %}

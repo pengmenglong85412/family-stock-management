@@ -1,0 +1,52 @@
+﻿{% extends 'base.html' %}
+{% block title %}{% endblock %}
+{% block content %}
+<div class="page-header"><h2>菜谱中心</h2><p>共 {{ recipes|length }} 道菜谱</p></div>
+
+<div class="toolbar">
+    <input type="text" value="{{ keyword }}" placeholder="搜索菜名/食材..." class="form-control" style="width:220px;"
+           onkeydown="if(event.key=='Enter')doSearch()">
+    <select onchange="doSearch()" class="form-control" style="width:140px;">
+        <option value="">全部菜系</option>
+        {% for c in cuisines %}<option value="{{ c }}" {% if selected_cuisine==c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <select onchange="doSearch()" class="form-control" style="width:140px;">
+        <option value="">全部类型</option>
+        {% for t in dish_types %}<option value="{{ t }}" {% if selected_type==t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+    <a href="{{ url_for('recipes.match_by_stock') }}" class="btn btn-primary">🧺 按库存匹配</a>
+    <script>function doSearch(){
+        const k = document.querySelectorAll('input[placeholder="搜索菜名/食材..."]')[0].value;
+        const c = document.querySelectorAll('select')[0].value;
+        const t = document.querySelectorAll('select')[1].value;
+        location.href='?keyword='+encodeURIComponent(k)+'&cuisine='+encodeURIComponent(c)+'&dish_type='+encodeURIComponent(t);
+    }</script>
+</div>
+
+<div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:14px;">
+    {% for r in recipes %}
+    <div class="card" style="margin:0; padding:16px;">
+        <h3 style="font-size:15px; font-weight:600; margin-bottom:6px;">
+            <a href="{{ url_for('recipes.recipe_detail', recipe_id=r.recipe_id) }}">{{ r.name }}</a>
+        </h3>
+        <div class="text-sm" style="color:var(--text-secondary); margin-bottom:8px;">
+            <span class="badge badge-info">{{ r.cuisine or '家常菜' }}</span>
+            {% if r.dish_type %}<span class="badge badge-default">{{ r.dish_type }}</span>{% endif %}
+            {% if r.flavor %}<span class="badge badge-default">{{ r.flavor }}</span>{% endif %}
+        </div>
+        <div class="text-sm text-muted" style="overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;">
+            {% if r.ingredients_detail %}
+            食材：{% for ing in r.ingredients_detail[:5] %}{{ ing.ingredient_name }}{% if ing.quantity %} {{ ing.quantity|qty(ing.unit) }}{{ ing.unit }}{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}{% if r.ingredients_detail|length > 5 %} 等{% endif %}
+            {% else %}食材：{{ r.ingredients_text }}{% endif %}
+        </div>
+        <div class="mt-2 flex gap-2 align-center text-sm">
+            {% if r.cook_time %}<span class="text-muted">⏱ {{ r.cook_time }}</span>{% endif %}
+            {% if r.servings %}<span class="text-muted">👥 {{ r.servings }}人份</span>{% endif %}
+            {% if r.has_quantity_info %}<span class="badge badge-success ml-auto">有用量</span>
+            {% else %}<span class="badge badge-default ml-auto">无用量</span>{% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% endblock %}

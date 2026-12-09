@@ -1,0 +1,188 @@
+{% extends 'base.html' %}
+{% block title %}数据分析{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>数据分析</h2>
+        <p>选择单个物品，查看它自己的消耗趋势、周期均值与月度变化</p>
+    </div>
+</div>
+
+<div class="toolbar-card">
+    <form method="get" style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+        <div class="form-group" style="min-width:260px;">
+            <label>选择物品</label>
+            <select name="item_id" class="form-control" onchange="this.form.submit()">
+                {% for it in items %}
+                <option value="{{ it.item_id }}" {% if analysis and analysis.item.item_id == it.item_id %}selected{% endif %}>
+                    {{ it.name }}（{{ it.category }} · {{ it.unit }}）
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        {% if analysis %}
+        <div class="form-group">
+            <label>统计周期</label>
+            <div class="segmented">
+                {% for d in range_options %}
+                <a class="{% if analysis.days == d %}active{% endif %}"
+                   href="{{ url_for('analysis.consumption_analysis', item_id=analysis.item.item_id, days=d, agg=analysis.agg) }}">{{ d }}天</a>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>聚合方式</label>
+            <div class="segmented">
+                {% for key, label in agg_options %}
+                <a class="{% if analysis.agg == key %}active{% endif %}"
+                   href="{{ url_for('analysis.consumption_analysis', item_id=analysis.item.item_id, days=analysis.days, agg=key) }}">{{ label }}</a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </form>
+</div>
+
+{% if not items %}
+<div class="empty-state">
+    <div class="icon"><svg><use href="#i-chart"/></svg></div>
+    <div class="title">还没有可分析的物品</div>
+    <div class="desc">请先新增物品并记录消耗。</div>
+</div>
+{% elif analysis %}
+<div class="card" style="padding:16px 20px;">
+    <div class="flex justify-between align-center flex-wrap gap-2">
+        <div>
+            <div style="font-size:17px; font-weight:600;">{{ analysis.item.name }}</div>
+            <div class="text-sm text-muted mt-1">
+                {{ analysis.item.category }} · 当前库存 {{ analysis.current_stock }} {{ analysis.item.unit }}
+                · 最近一次消耗 {{ analysis.last_used or '暂无' }}
+            </div>
+        </div>
+        <div class="text-sm text-muted">
+            {{ analysis.start }} ~ {{ analysis.end }}（{{ analysis.days }}天）
+            {% if not analysis.is_daily_category %}
+            <span class="badge badge-info">低频物品建议按周/月查看</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="label">周期总消耗</div>
+        <div class="value accent">{{ analysis.total_qty }} <span class="text-sm text-muted">{{ analysis.item.unit }}</span></div>
+        <div class="hint">{{ analysis.record_count }} 条消耗记录</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">日均消耗</div>
+        <div class="value">{{ analysis.daily_avg }} <span class="text-sm text-muted">{{ analysis.item.unit }}/天</span></div>
+        <div class="hint">周期总量 ÷ 自然天数</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">周均消耗</div>
+        <div class="value">{{ analysis.weekly_avg }} <span class="text-sm text-muted">{{ analysis.item.unit }}/周</span></div>
+        <div class="hint">周期总量 ÷ 自然周数</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">月均消耗</div>
+        <div class="value">{{ analysis.monthly_avg }} <span class="text-sm text-muted">{{ analysis.item.unit }}/月</span></div>
+        <div class="hint">周期总量 ÷ 自然月数</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">与上一周期相比</div>
+        <div class="value {{ analysis.change_class }}">{{ analysis.change_text }}</div>
+        <div class="hint">上一周期 {{ analysis.prev_total }} {{ analysis.item.unit }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">
+        <span>消耗趋势（{{ '按日' if analysis.agg == 'day' else ('按周' if analysis.agg == 'week' else '按月') }}）</span>
+        <span class="sub">纵轴：{{ analysis.item.unit }}</span>
+    </div>
+    {% if analysis.record_count > 0 %}
+    <div class="chart-container" id="periodChart"></div>
+    <div class="text-sm text-muted">缺失区间按 0 补齐；统计口径为完整自然日/周/月，不按“有记录天数”平均。</div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon"><svg><use href="#i-chart"/></svg></div>
+        <div class="title">该周期内没有消耗记录</div>
+        <div class="desc">可以切换更长周期，或先记录这个物品的日常消耗。</div>
+    </div>
+    {% endif %}
+</div>
+
+<div class="section-grid" style="grid-template-columns: 1.3fr 1fr;">
+    <div class="card">
+        <div class="card-title"><span>最近12个月消耗</span><span class="sub">{{ analysis.item.unit }}</span></div>
+        <div class="chart-container" id="monthlyChart"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-title"><span>近30天分类活跃度</span><span class="sub">按记录条数</span></div>
+        {% if category_overview %}
+        <table>
+            <thead><tr><th>分类</th><th>记录数</th><th>涉及物品</th></tr></thead>
+            <tbody>
+                {% for c in category_overview %}
+                <tr>
+                    <td>{{ c.category }}</td>
+                    <td>{{ c.cnt }}</td>
+                    <td>{{ c.items }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="text-sm text-muted mt-2">不同物品单位不同，分类层面只统计记录条数，不做数量求和。</div>
+        {% else %}
+        <div class="empty-state"><div class="title">近30天暂无消耗记录</div></div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><span>消耗记录明细</span><span class="sub">最多显示 200 条</span></div>
+    {% if analysis.records %}
+    <div class="table-wrap" style="box-shadow:none;">
+    <table>
+        <thead><tr><th>时间</th><th>数量</th><th>类型</th><th>备注</th></tr></thead>
+        <tbody>
+            {% for r in analysis.records %}
+            <tr>
+                <td>{{ r.used_at }}</td>
+                <td>{{ r.quantity|qty(r.unit) }} {{ r.unit }}</td>
+                <td><span class="badge badge-default">{{ r.usage_type }}</span></td>
+                <td class="text-sm">{{ r.note or '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><div class="title">该周期内暂无明细</div></div>
+    {% endif %}
+</div>
+
+<script type="application/json" id="seriesLabels">{{ analysis.series_labels|tojson }}</script>
+<script type="application/json" id="seriesValues">{{ analysis.series_values|tojson }}</script>
+<script type="application/json" id="monthlyLabels">{{ monthly_labels|tojson }}</script>
+<script type="application/json" id="monthlyValues">{{ monthly_values|tojson }}</script>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if analysis %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var labels = window.readJson('seriesLabels', []);
+    var values = window.readJson('seriesValues', []);
+    window.renderLineChart(document.getElementById('periodChart'), labels, values, {
+        height: 260, color: 'primary', unit: '{{ analysis.item.unit }}'
+    });
+    window.renderBarChart(document.getElementById('monthlyChart'), window.readJson('monthlyLabels', []),
+        window.readJson('monthlyValues', []), {height: 240, color: 'blue', unit: '{{ analysis.item.unit }}'});
+});
+</script>
+{% endif %}
+{% endblock %}

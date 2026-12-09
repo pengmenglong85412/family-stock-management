@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 数据库与备份（运行时生成，不提交）
+data/*.db
+data/*.db-journal
+data/backups/
+*.db-wal
+*.db-shm
+
+# 日志与临时文件
+*.log
+*.tmp
+
+# 编辑器/系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

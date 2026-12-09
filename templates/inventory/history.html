@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ item.name }} - 库存历史{% endblock %}
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('inventory.stock_list') }}" class="text-sm">← 返回库存列表</a>
+    <h2 style="margin-top:8px;">{{ item.name }} - 库存变动历史</h2>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="label">当前库存</div>
+        <div class="value accent">{{ current_stock }} {{ item.unit }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">90天库存变化</div>
+    {% if history %}
+    <table>
+        <thead><tr><th>日期</th><th>库存</th></tr></thead>
+        <tbody>
+            {% for date, qty in history.items() %}
+            <tr>
+                <td>{{ date }}</td>
+                <td>{{ qty }} {{ item.unit }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><div class="icon">📊</div><div class="title">暂无历史数据</div></div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-title">全部变动流水</div>
+    {% if flows %}
+    <table>
+        <thead><tr><th>时间</th><th>类型</th><th>数量变化</th></tr></thead>
+        <tbody>
+            {% for f in flows %}
+            <tr>
+                <td>{{ f.date }}</td>
+                <td>
+                    {% if f.type == '期初入库' %}<span class="badge badge-info">期初入库</span>
+                    {% elif f.type == '购买入库' %}<span class="badge badge-success">购买入库</span>
+                    {% elif f.type == '日常消耗' %}<span class="badge badge-warning">日常消耗</span>
+                    {% elif f.type == '食品报损' %}<span class="badge badge-danger">食品报损</span>
+                    {% elif f.type == '退货出库' %}<span class="badge badge-default">退货出库</span>
+                    {% else %}{{ f.type }}{% endif %}
+                </td>
+                <td style="color:{% if f.qty > 0 %}#22a06b{% else %}#d8475c{% endif %};">
+                    {{ "+" if f.qty > 0 else "" }}{{ f.qty }} {{ item.unit }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><div class="icon">📋</div><div class="title">暂无流水记录</div></div>
+    {% endif %}
+</div>
+{% endblock %}

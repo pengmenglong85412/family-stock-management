@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}菜单计划{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>菜单计划</h2>
+        <p>{{ start_date }} ~ {{ to_date }}（{{ days }}天）</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ url_for('mealplan.generate_plan') }}" class="btn btn-primary">生成菜单</a>
+    </div>
+</div>
+
+<div class="toolbar">
+    <form method="get" class="flex gap-2 align-center flex-wrap">
+        <input type="date" name="start_date" value="{{ start_date }}" class="form-control" style="width:160px;">
+        <select name="days" class="form-control" style="width:110px;">
+            <option value="1" {% if days == 1 %}selected{% endif %}>1天</option>
+            <option value="3" {% if days == 3 %}selected{% endif %}>3天</option>
+            <option value="7" {% if days == 7 %}selected{% endif %}>7天</option>
+        </select>
+        <button type="submit" class="btn btn-secondary">查看</button>
+        <a href="{{ url_for('mealplan.list_plans') }}" class="btn btn-ghost">回到本周</a>
+    </form>
+</div>
+
+{% if by_date %}
+<div class="section-grid">
+    {% for date, plans in by_date.items() %}
+    <div class="card">
+        <div class="card-title">
+            <span>{{ date }}{% if date == start_date %} <span class="sub">（起始日）</span>{% endif %}</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            {% for mt in ['早餐', '午餐', '晚餐'] %}
+            <div style="background:var(--surface-soft); padding:10px 12px; border-radius:10px;">
+                <div class="text-sm text-muted" style="margin-bottom:3px;">{{ mt }}</div>
+                {% set found = [] %}
+                {% for p in plans if p.meal_type == mt %}{% set _ = found.append(p) %}{% endfor %}
+                {% if found %}
+                    {% for p in found %}
+                    <div class="flex justify-between align-center gap-2">
+                        <div>
+                            <a href="{{ url_for('recipes.recipe_detail', recipe_id=p.recipe_id) }}">{{ p.recipe_name }}</a>
+                            <span class="text-sm text-muted">（{{ p.people_count }}人份）</span>
+                        </div>
+                        <button class="btn btn-sm btn-ghost" onclick="deletePlan('{{ p.plan_id }}', '{{ p.recipe_name }}')" title="删除该餐次">删除</button>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-muted text-sm">未安排</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="icon"><svg><use href="#i-calendar"/></svg></div>
+    <div class="title">这段时间还没有菜单计划</div>
+    <div class="desc">可以按现有库存推荐，或按你填写的剩菜生成菜单。</div>
+    <div class="mt-3"><a href="{{ url_for('mealplan.generate_plan') }}" class="btn btn-primary">去生成菜单</a></div>
+</div>
+{% endif %}
+
+<script>
+function deletePlan(planId, name) {
+    if (!confirm('确定删除「' + name + '」这个餐次吗？')) return;
+    fetch('/mealplan/' + planId + '/delete', {method: 'POST'})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (window.showToast) showToast(d.success ? '已删除该餐次' : '删除失败', d.success ? 'success' : 'error');
+            if (d.success) setTimeout(function () { location.reload(); }, 500);
+        });
+}
+</script>
+{% endblock %}

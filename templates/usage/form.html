@@ -1,0 +1,39 @@
+
+{% extends 'base.html' %}
+{% block title %}新增消耗{% endblock %}
+{% block content %}
+<div class="page-header"><h2>记录日常消耗</h2></div>
+<form method="post" class="card">
+    <div class="form-grid">
+        <div class="form-group">
+            <label>物品 *</label>
+            <select name="item_id" class="form-control" required>
+                {% for it in items %}<option value="{{ it.item_id }}">{{ it.name }} ({{ it.unit }})</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>消耗时间 *</label>
+            <input type="datetime-local" name="used_at" class="form-control" required>
+        </div>
+        <div class="form-group">
+            <label>数量 *</label>
+            <input type="number" step="0.01" name="quantity" class="form-control" required>
+        </div>
+        <div class="form-group">
+            <label>类型</label>
+            <select name="usage_type" class="form-control">
+                <option value="日常使用">日常使用</option>
+                <option value="烹饪使用">烹饪使用</option>
+                <option value="清洁使用">清洁使用</option>
+                <option value="其他">其他</option>
+            </select>
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+            <label>备注</label>
+            <input type="text" name="note" class="form-control">
+        </div>
+    </div>
+    <div style="margin-top:16px;"><button type="submit" class="btn btn-primary">保存</button></div>
+</form>
+<script>document.querySelector('[name=used_at]').value = new Date().toISOString().slice(0,16);</script>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}库存盘点调整{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h2>库存盘点调整</h2>
+    <p>记录盘点后的库存变化（调整前后都会保留记录）</p>
+</div>
+
+<form method="post" class="card" id="adjustForm">
+    <div class="form-grid">
+        <div class="form-group">
+            <label>选择物品 *</label>
+            <select name="item_id" id="itemSelect" class="form-control" required onchange="updateCurrentStock()">
+                <option value="">请选择...</option>
+                {% for item in items %}
+                <option value="{{ item.item_id }}">{{ item.name }} ({{ item.unit }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>当前系统库存</label>
+            <input type="text" id="currentStock" class="form-control" disabled placeholder="选择物品后显示">
+        </div>
+        <div class="form-group">
+            <label>盘点后实际库存 *</label>
+            <input type="number" step="0.01" name="new_quantity" class="form-control" required>
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+            <label>调整原因 *</label>
+            <input type="text" name="reason" class="form-control" required placeholder="如：过期报废、盘点损耗、发现遗漏等">
+        </div>
+    </div>
+    <div style="margin-top:20px;">
+        <button type="submit" class="btn btn-primary">保存调整</button>
+    </div>
+</form>
+
+<script>
+const stocks = {{ stocks|default([])|tojson }};
+function updateCurrentStock() {
+    const sel = document.getElementById('itemSelect').value;
+    document.getElementById('currentStock').value = sel ? '请稍候计算...' : '';
+}
+// 简化版：直接提交后后端计算
+document.getElementById('adjustForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const fd = new FormData(this);
+    fetch('', {method:'POST', body:fd}).then(r=>r.json()).then(d=>{
+        alert(d.message);
+    });
+});
+</script>
+{% endblock %}

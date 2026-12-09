@@ -1,0 +1,77 @@
+﻿{% extends 'base.html' %}
+{% block title %}{{ recipe.name }} - 菜谱{% endblock %}
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('recipes.list_recipes') }}" class="text-sm">← 返回菜谱列表</a>
+    <h2 style="margin-top:8px;">{{ recipe.name }}</h2>
+    <p class="text-muted">{{ recipe.cuisine or '家常菜' }} {% if recipe.dish_type %}· {{ recipe.dish_type }}{% endif %}{% if recipe.flavor %}· {{ recipe.flavor }}{% endif %}</p>
+</div>
+
+<div class="card">
+    <div class="detail-grid">
+        <div class="detail-item"><div class="label">菜系</div><div class="value">{{ recipe.cuisine or '-' }}</div></div>
+        <div class="detail-item"><div class="label">菜品类型</div><div class="value">{{ recipe.dish_type or '-' }}</div></div>
+        <div class="detail-item"><div class="label">烹饪方式</div><div class="value">{{ recipe.cook_method or '-' }}</div></div>
+        <div class="detail-item"><div class="label">烹饪时间</div><div class="value">{{ recipe.cook_time or '-' }}</div></div>
+        <div class="detail-item"><div class="label">口味</div><div class="value">{{ recipe.flavor or '-' }}</div></div>
+        <div class="detail-item"><div class="label">适合人数</div><div class="value">{{ recipe.servings }} 人份</div></div>
+    </div>
+</div>
+
+<!-- 食材清单 -->
+<div class="card">
+    <div class="card-title">食材清单</div>
+    {% if ingredients %}
+    <table>
+        <thead><tr><th>食材</th><th>用量</th><th>库存状态</th></tr></thead>
+        <tbody>
+            {% for ing in ingredients %}
+            <tr>
+                <td>
+                    {{ ing.ingredient_name }}
+                    {% if ing.is_optional %}<span class="text-sm text-muted">（可选）</span>{% endif %}
+                </td>
+                <td>
+                    {% if ing.quantity %}
+                        {{ ing.quantity|qty(ing.unit) }} {{ ing.unit or '' }}
+                    {% else %}
+                        <span class="text-muted">需确认用量</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if ing.in_stock %}
+                        <span class="badge badge-success">✓ 有库存</span>
+                    {% elif ing.item_id %}
+                        <span class="badge badge-warning">需购买</span>
+                    {% else %}
+                        <span class="badge badge-default">未关联</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+
+{% if recipe.steps %}
+<div class="card">
+    <div class="card-title">制作步骤</div>
+    <div style="white-space:pre-line; line-height:1.8;">{{ recipe.steps }}</div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-title">菜谱信息</div>
+    <div class="text-sm text-muted">
+        <p>来源：{{ recipe.data_source or '课程演示示例菜谱' }}</p>
+        <p>数据质量：{{ recipe.data_quality or '示例数据' }}</p>
+        {% if recipe.has_quantity_info %}
+        <p class="text-success">✓ 本菜谱含食材用量，可用于库存匹配和精确扣减</p>
+        {% else %}
+        <p class="text-warning">⚠ 本菜谱未提供精确食材用量，仅用于展示和推荐，不能直接扣减库存</p>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}

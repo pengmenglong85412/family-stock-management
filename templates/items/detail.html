@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ item.name }} - 详情{% endblock %}
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('items.list_items') }}" class="text-sm">← 返回物品列表</a>
+    <h2 style="margin-top:8px;">{{ item.name }}</h2>
+    <p>{{ item.category }} · 计量单位 {{ item.unit }}</p>
+</div>
+
+<div class="card">
+    <div class="detail-grid">
+        <div class="detail-item"><div class="label">当前库存</div><div class="value">{{ current_stock }} {{ item.unit }}</div></div>
+        <div class="detail-item"><div class="label">分类</div><div class="value">{{ item.category }}</div></div>
+        <div class="detail-item"><div class="label">规格</div><div class="value" style="font-weight:normal;">{{ item.specification or '-' }}</div></div>
+        <div class="detail-item"><div class="label">别名</div><div class="value" style="font-weight:normal;">{{ item.alias or '-' }}</div></div>
+        <div class="detail-item"><div class="label">状态</div><div class="value">{% if item.is_active %}<span class="badge badge-success">启用</span>{% else %}<span class="badge badge-default">停用</span>{% endif %}</div></div>
+        <div class="detail-item"><div class="label">储存说明</div><div class="value" style="font-weight:normal;">{{ item.storage_note or '-' }}</div></div>
+    </div>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+    <!-- 预测 -->
+    <div class="card">
+        <div class="card-title">消耗趋势估算</div>
+        {% if prediction and prediction.data_days > 0 %}
+        <div class="detail-grid">
+            <div class="detail-item">
+                <div class="label">日均消耗（近30天加权）</div>
+                <div class="value">{{ prediction.daily_avg }} {{ item.unit }}</div>
+            </div>
+            <div class="detail-item">
+                <div class="label">有记录天数 / 样本</div>
+                <div class="value">{{ prediction.data_days }} 天</div>
+            </div>
+        </div>
+        {% if exhaustion %}
+        <div class="mt-2">
+            预计可用：约 <strong>{{ exhaustion.days_left }}</strong> 天（{{ exhaustion.date }}）
+            {% if not exhaustion.reliable %}<span class="text-sm text-muted"> · 数据不足，仅供参考</span>{% endif %}
+        </div>
+        {% else %}
+        <div class="text-sm text-muted mt-2">当前库存或消耗数据不足，无法估算预计可用天数。</div>
+        {% endif %}
+        {% else %}
+        <div class="empty-state"><div class="icon"><svg><use href="#i-trend"/></svg></div><div class="title">暂无足够消耗数据</div>
+            <div class="desc">记录一段时间的日常消耗后即可估算趋势。</div></div>
+        {% endif %}
+    </div>
+
+    <!-- 保质期批次 -->
+    <div class="card">
+        <div class="card-title">保质期批次</div>
+        {% if purchases %}
+        <table>
+            <thead><tr><th>购买日期</th><th>数量</th><th>到期日期</th><th>状态</th></tr></thead>
+            <tbody>
+                {% for p in purchases %}
+                <tr>
+                    <td>{{ p.purchase_date }}</td>
+                    <td>{{ p.quantity|qty(p.unit) }} {{ p.unit }}</td>
+                    <td>{{ p.expiry_date or '未填写' }}</td>
+                    <td>
+                        {% if p.expiry_status == '已过期' %}<span class="badge badge-danger">已过期</span>
+                        {% elif p.expiry_status == '未过期' %}<span class="badge badge-success">未过期</span>
+                        {% else %}<span class="badge badge-default">未填写</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="text-sm text-muted mt-2">保质期仅作信息展示，不提醒、不参与库存扣减与预测。</div>
+        {% else %}
+        <div class="empty-state"><div class="icon"><svg><use href="#i-box"/></svg></div><div class="title">暂无购买批次</div></div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="section-grid">
+    <div class="card">
+        <div class="card-title"><span>近90天消耗曲线</span><span class="sub">单位：{{ item.unit }}</span></div>
+        {% if history %}
+        <div class="chart-container" id="detailDaily"></div>
+        {% else %}
+        <div class="empty-state"><div class="icon"><svg><use href="#i-chart"/></svg></div><div class="title">暂无消耗记录</div></div>
+        {% endif %}
+    </div>
+    <div class="card">
+        <div class="card-title"><span>近6个月消耗</span><span class="sub">单位：{{ item.unit }}</span></div>
+        {% if monthly %}
+        <div class="chart-container" id="detailMonthly"></div>
+        {% else %}
+        <div class="empty-state"><div class="icon"><svg><use href="#i-chart"/></svg></div><div class="title">暂无月度数据</div></div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 购买历史 -->
+<div class="card mt-3">
+    <div class="card-title">近期购买</div>
+    {% if purchases %}
+    <table>
+        <thead><tr><th>日期</th><th>数量</th><th>生产日期</th><th>保质期</th><th>备注</th></tr></thead>
+        <tbody>
+            {% for p in purchases %}
+            <tr>
+                <td>{{ p.purchase_date }}</td>
+                <td>{{ p.quantity|qty(p.unit) }} {{ p.unit }}</td>
+                <td>{{ p.production_date or '-' }}</td>
+                <td>{{ p.expiry_date or '未填写' }}</td>
+                <td class="text-sm">{{ p.batch_note or '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><div class="icon">🛒</div><div class="title">暂无购买记录</div></div>
+    {% endif %}
+</div>
+
+<!-- 消耗历史 -->
+<div class="card">
+    <div class="card-title">近期消耗</div>
+    {% if usages %}
+    <table>
+        <thead><tr><th>时间</th><th>数量</th><th>类型</th><th>备注</th></tr></thead>
+        <tbody>
+            {% for u in usages %}
+            <tr>
+                <td>{{ u.used_at }}</td>
+                <td>{{ u.quantity|qty(u.unit) }} {{ u.unit }}</td>
+                <td><span class="badge badge-default">{{ u.usage_type }}</span></td>
+                <td class="text-sm">{{ u.note or '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><div class="icon"><svg><use href="#i-usage"/></svg></div><div class="title">暂无消耗记录</div></div>
+    {% endif %}
+</div>
+
+<script type="application/json" id="detailDailyJson">{{ history|tojson }}</script>
+<script type="application/json" id="detailMonthlyJson">{{ monthly|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var daily = window.readJson('detailDailyJson', []);
+    if (daily.length) {
+        window.renderLineChart(document.getElementById('detailDaily'),
+            daily.map(function (d) { return d.date.slice(5); }),
+            daily.map(function (d) { return d.qty; }),
+            {height: 210, color: 'primary', unit: '{{ item.unit }}'});
+    }
+    var monthly = window.readJson('detailMonthlyJson', []);
+    if (monthly.length) {
+        window.renderBarChart(document.getElementById('detailMonthly'),
+            monthly.map(function (d) { return d.month; }),
+            monthly.map(function (d) { return d.total; }),
+            {height: 210, color: 'blue', unit: '{{ item.unit }}'});
+    }
+});
+</script>
+{% endblock %}

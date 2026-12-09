@@ -1,0 +1,52 @@
+﻿{% extends 'base.html' %}
+{% block title %}{% endblock %}
+{% block content %}
+<div class="page-header"><h2>文件导入</h2><p>从 CSV / XLSX 文件导入数据</p></div>
+
+<div class="card">
+    <div class="card-title">选择文件</div>
+    <form method="post" enctype="multipart/form-data" id="importForm">
+        <div class="form-group" style="max-width:400px;">
+            <label>数据类型</label>
+            <select name="import_type" class="form-control" required>
+                <option value="items">物品基础信息</option>
+                <option value="purchases">购买批次</option>
+                <option value="usage">领用记录</option>
+            </select>
+        </div>
+        <div class="form-group" style="max-width:400px;">
+            <label>选择文件 *</label>
+            <input type="file" name="file" accept=".csv,.xlsx" class="form-control" required>
+        </div>
+        <div style="margin-top:16px;"><button type="submit" class="btn btn-primary">开始导入</button></div>
+    </form>
+    <div id="result" class="mt-3"></div>
+</div>
+
+<div class="card">
+    <div class="card-title">导入字段说明</div>
+    <div class="text-sm">
+        <p><strong>物品：</strong>item_id, name, category, unit, specification, storage_note, alias</p>
+        <p><strong>入库：</strong>purchase_id, item_id, item_name, purchase_date, quantity, unit, production_date, expiry_date, batch_note</p>
+        <p><strong>领用：</strong>usage_id, item_id, item_name, used_at, quantity, unit, usage_type, note</p>
+        <p class="text-muted mt-2">※ 导入使用事务，出错整体回滚；通过 ID 去重，重复导入不会重复增加库存。</p>
+    </div>
+</div>
+
+<script>
+document.getElementById('importForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    const fd = new FormData(this);
+    fetch('', {method:'POST', body:fd}).then(r=>r.json()).then(d=>{
+        const div = document.getElementById('result');
+        if(d.success){
+            div.innerHTML = '<div class="alert alert-success">✓ 成功导入 ' + d.imported + ' 条记录</div>';
+        } else {
+            div.innerHTML = '<div class="alert alert-danger">导入失败: ' + d.message + '</div>' +
+                (d.errors ? '<div class="alert alert-warning" style="max-height:200px;overflow:auto;">' + d.errors.join('<br>') + '</div>' : '');
+        }
+    });
+});
+</script>
+
+{% endblock %}

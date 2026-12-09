@@ -1,0 +1,65 @@
+﻿{% extends 'base.html' %}
+{% block title %}数据导入导出{% endblock %}
+{% block content %}
+<div class="page-header"><h2>数据导入中心</h2><p>一键加载演示数据，或从文件导入物品/入库/领用记录</p></div>
+
+<!-- 演示数据 -->
+<div class="card">
+    <div class="card-title">演示数据包</div>
+    {% if demo_status and demo_status.loaded %}
+        <div class="alert alert-info">
+            ✓ 演示数据已加载：{{ demo_status.total }} 条记录
+            <div class="text-sm mt-1">
+                物品 {{ demo_status.counts.items }} · 期初 {{ demo_status.counts.opening_inventories }} · 
+                购买 {{ demo_status.counts.purchase_batches }} · 消耗 {{ demo_status.counts.usage_records }} ·
+                菜谱 {{ demo_status.counts.recipes }}
+            </div>
+        </div>
+        <form method="post" action="/import/demo/load">
+            <input type="hidden" name="action" value="reset">
+            <button type="submit" class="btn btn-danger" onclick="return confirm('确定重置演示数据吗？（不影响真实数据）')">
+                🗑 重置演示数据
+            </button>
+        </form>
+    {% else %}
+        <div class="empty-state">
+            <div class="icon">📦</div>
+            <div class="title">演示数据未加载</div>
+            <div class="desc">点击下方按钮一键加载演示数据</div>
+        </div>
+        <form method="post" action="/import/demo/load">
+            <input type="hidden" name="action" value="load">
+            <button type="submit" class="btn btn-primary">📥 一键加载演示数据</button>
+        </form>
+    {% endif %}
+    <div class="text-sm text-muted mt-3">
+        ※ 演示数据与真实用户数据隔离（<code>is_demo_data = 1</code> 标记），重置不会影响您录入的真实数据。
+        加载是幂等的，重复点击不会重复插入。
+    </div>
+</div>
+
+<!-- 文件导入 -->
+<div class="card">
+    <div class="card-title">文件导入</div>
+    <p class="text-sm text-muted mb-3">支持 CSV / XLSX 格式（不支持 .xls 旧格式）。价格字段已从模板与校验中移除。</p>
+    <a href="{{ url_for('import.file_import') }}" class="btn btn-secondary">选择文件导入</a>
+</div>
+
+<!-- 数据导出 -->
+<div class="card">
+    <div class="card-title">数据导出</div>
+    <p class="text-sm text-muted mb-3">导出为 UTF-8 CSV，可直接用 Excel 打开，字段与导入模板一致。</p>
+    <div class="flex gap-2 flex-wrap">
+        <a href="{{ url_for('import.export_csv', export_type='items') }}" class="btn btn-secondary">导出物品</a>
+        <a href="{{ url_for('import.export_csv', export_type='purchases') }}" class="btn btn-secondary">导出入库批次</a>
+        <a href="{{ url_for('import.export_csv', export_type='usage') }}" class="btn btn-secondary">导出领用记录</a>
+    </div>
+</div>
+
+<!-- 数据质量 -->
+<div class="card">
+    <div class="card-title">数据质量检查</div>
+    <a href="{{ url_for('import.data_quality') }}" class="btn btn-secondary">运行数据质量分析</a>
+</div>
+
+{% endblock %}

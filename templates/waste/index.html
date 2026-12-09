@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% block title %}闲置与临期{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>闲置与临期</h2>
+        <p>只看两件事：哪些东西很久没用，哪些批次快过期或已经过期。</p>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="label">长期未使用</div>
+        <div class="value warning">{{ idle_items|length }}</div>
+        <div class="hint">仍有库存，且 {{ idle_days }} 天内无领用</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">即将过期</div>
+        <div class="value">{{ expiring_batches|length }}</div>
+        <div class="hint">30 天内到期</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">已过期批次</div>
+        <div class="value danger">{{ expired_batches|length }}</div>
+        <div class="hint">仅作信息展示，不自动扣库存</div>
+    </div>
+</div>
+
+<div class="toolbar">
+    <span class="text-sm text-muted">闲置判定：</span>
+    <div class="segmented">
+        {% for d in [30, 60, 90, 180] %}
+        <a class="{% if idle_days == d %}active{% endif %}" href="{{ url_for('waste.index', idle_days=d) }}">{{ d }}天</a>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><span>临期与过期批次</span><span class="sub">按到期日排序</span></div>
+    {% if expired_batches or expiring_batches %}
+    <div class="table-wrap" style="box-shadow:none;">
+    <table>
+        <thead><tr><th>物品</th><th>批次数量</th><th>到期日期</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+            {% for b in expired_batches %}
+            <tr>
+                <td>{{ b.name }}</td>
+                <td>{{ b.quantity|qty(b.unit) }} {{ b.unit }}</td>
+                <td>{{ b.expiry_date }}</td>
+                <td><span class="badge badge-danger">已过期 {{ -b.days_left }} 天</span></td>
+                <td><a href="{{ url_for('items.item_detail', item_id=b.item_id) }}" class="btn btn-sm btn-secondary">查看物品</a></td>
+            </tr>
+            {% endfor %}
+            {% for b in expiring_batches %}
+            <tr>
+                <td>{{ b.name }}</td>
+                <td>{{ b.quantity|qty(b.unit) }} {{ b.unit }}</td>
+                <td>{{ b.expiry_date }}</td>
+                <td><span class="badge badge-warning">{{ b.days_left }} 天后到期</span></td>
+                <td><a href="{{ url_for('items.item_detail', item_id=b.item_id) }}" class="btn btn-sm btn-secondary">查看物品</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon"><svg><use href="#i-check"/></svg></div>
+        <div class="title">暂无临期或过期批次</div>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-title"><span>长期未使用物品</span><span class="sub">{{ idle_days }} 天内无领用</span></div>
+    {% if idle_items %}
+    <div class="table-wrap" style="box-shadow:none;">
+    <table>
+        <thead><tr><th>物品</th><th>分类</th><th>当前库存</th><th>最近领用</th><th>操作</th></tr></thead>
+        <tbody>
+            {% for item in idle_items %}
+            <tr>
+                <td>{{ item.name }}</td>
+                <td>{{ item.category }}</td>
+                <td>{{ item.current_stock }} {{ item.unit }}</td>
+                <td>{{ item.last_used[:10] if item.last_used else '从未领用' }}</td>
+                <td><a href="{{ url_for('items.item_detail', item_id=item.item_id) }}" class="btn btn-sm btn-secondary">查看物品</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon"><svg><use href="#i-check"/></svg></div>
+        <div class="title">没有长期闲置的物品</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

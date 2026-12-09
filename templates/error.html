@@ -1,0 +1,11 @@
+
+{% extends 'base.html' %}
+{% block title %}错误 {{ error_code }}{% endblock %}
+{% block content %}
+<div class="empty-state" style="padding:80px 20px;">
+    <div class="icon" style="font-size:60px;">⚠️</div>
+    <div class="title" style="font-size:20px;">{{ error_code }}</div>
+    <div class="desc">{{ error_message }}</div>
+    <div style="margin-top:20px;"><a href="{{ url_for('main.dashboard') }}" class="btn btn-primary">返回首页</a></div>
+</div>
+{% endblock %}

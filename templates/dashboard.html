@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}总览 - {{ project_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>总览</h2>
+        <p>家庭物资的库存状态、消耗趋势与近期变动</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ url_for('items.add_item') }}" class="btn btn-secondary">新增物品</a>
+        <a href="{{ url_for('items.frequent_items') }}" class="btn btn-primary">常用物品</a>
+    </div>
+</div>
+
+{% if data_issues %}
+<div class="alert alert-warning">
+    <strong>数据提示：</strong>
+    {% for issue in data_issues %}{{ issue }}{% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="label">物品种类</div>
+        <div class="value accent">{{ item_count }}</div>
+        <div class="hint">已启用的物品</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">当前有库存</div>
+        <div class="value success">{{ in_stock_count }}</div>
+        <div class="hint">库存大于 0 的物品</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">当前缺货</div>
+        <div class="value {% if out_of_stock_count %}danger{% endif %}">{{ out_of_stock_count }}</div>
+        <div class="hint">可考虑补充购买</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">近7天消耗记录</div>
+        <div class="value">{{ usage_7d_count }}</div>
+        <div class="hint">按记录条数统计</div>
+    </div>
+</div>
+
+<div class="section-grid" style="grid-template-columns: 1.6fr 1fr;">
+    <div class="card">
+        <div class="card-title">
+            <span>近7天消耗记录趋势</span>
+            <span class="sub">单位：记录条数</span>
+        </div>
+        <div class="chart-container" id="usageTrend"></div>
+        <div class="text-sm text-muted">不同物品的计量单位不同，此处按消耗记录条数展示，避免数量直接相加。</div>
+    </div>
+
+    <div class="card">
+        <div class="card-title"><span>近30天分类活跃度</span><span class="sub">记录条数</span></div>
+        {% if category_stats %}
+        <div style="display:flex; flex-direction:column; gap:12px;">
+            {% for c in category_stats %}
+            <div>
+                <div class="flex justify-between text-sm mb-1">
+                    <span>{{ c.category }}</span>
+                    <span class="text-muted">{{ c.cnt }} 条</span>
+                </div>
+                <div class="progress">
+                    <div class="progress-bar primary" style="width: {{ c.percent }}%;"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="icon"><svg><use href="#i-chart"/></svg></div>
+            <div class="title">近30天暂无消耗记录</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><span>常用功能</span></div>
+    <div class="quick-grid">
+        <a class="quick-link" href="{{ url_for('items.list_items') }}"><svg><use href="#i-inventory"/></svg>物品与库存</a>
+        <a class="quick-link" href="{{ url_for('items.frequent_items') }}"><svg><use href="#i-items"/></svg>常用物品</a>
+        <a class="quick-link" href="{{ url_for('analysis.consumption_analysis') }}"><svg><use href="#i-chart"/></svg>数据分析</a>
+        <a class="quick-link" href="{{ url_for('mealplan.generate_plan') }}"><svg><use href="#i-calendar"/></svg>生成菜单</a>
+        <a class="quick-link" href="{{ url_for('waste.index') }}"><svg><use href="#i-warning"/></svg>闲置与临期</a>
+    </div>
+</div>
+
+<div class="section-grid">
+    <div class="card">
+        <div class="card-title">
+            <span>临期 / 已过期批次</span>
+            <a href="{{ url_for('inventory.stock_list') }}" class="text-sm">查看库存</a>
+        </div>
+        {% if expiring_batches %}
+        <table>
+            <thead><tr><th>物品</th><th>数量</th><th>到期日</th><th>状态</th></tr></thead>
+            <tbody>
+                {% for b in expiring_batches %}
+                <tr>
+                    <td><a href="{{ url_for('items.item_detail', item_id=b.item_id) }}">{{ b.name }}</a></td>
+                    <td>{{ b.quantity|qty(b.unit) }} {{ b.unit }}</td>
+                    <td>{{ b.expiry_date }}</td>
+                    <td>
+                        {% if b.expiry_status == '已过期' %}<span class="badge badge-danger">已过期</span>
+                        {% else %}<span class="badge badge-warning">即将过期</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="text-sm text-muted mt-2">保质期仅作信息展示，不会自动提醒或扣减库存。</div>
+        {% else %}
+        <div class="empty-state">
+            <div class="icon"><svg><use href="#i-box"/></svg></div>
+            <div class="title">暂无临期或过期批次</div>
+            <div class="desc">购买时可选填生产日期与保质期。</div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-title"><span>近期添加入库</span><a href="{{ url_for('items.list_items') }}" class="text-sm">物品与库存</a></div>
+        {% if recent_purchases %}
+        <table>
+            <thead><tr><th>日期</th><th>物品</th><th>数量</th><th>保质期</th></tr></thead>
+            <tbody>
+                {% for p in recent_purchases %}
+                <tr>
+                    <td>{{ p.purchase_date }}</td>
+                    <td>{{ p.name }}</td>
+                    <td>{{ p.quantity|qty(p.unit) }} {{ p.unit }}</td>
+                    <td>{{ p.expiry_date or '未填写' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <div class="icon"><svg><use href="#i-cart"/></svg></div>
+            <div class="title">近14天暂无添加入库记录</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><span>近期领用</span><a href="{{ url_for('items.list_items') }}" class="text-sm">物品与库存</a></div>
+    {% if recent_usage %}
+    <table>
+        <thead><tr><th>时间</th><th>物品</th><th>数量</th><th>类型</th></tr></thead>
+        <tbody>
+            {% for u in recent_usage %}
+            <tr>
+                <td>{{ u.used_at[:16] }}</td>
+                <td>{{ u.item_name }}</td>
+                <td>{{ u.quantity|qty(u.unit) }} {{ u.unit }}</td>
+                <td><span class="badge badge-default">{{ u.usage_type }}</span></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon"><svg><use href="#i-usage"/></svg></div>
+        <div class="title">近7天暂无消耗记录</div>
+        <div class="desc">记录日常消耗后，这里会显示趋势和最近操作。</div>
+    </div>
+    {% endif %}
+</div>
+
+<script type="application/json" id="trendJson">{{ consumption_trend|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var data = window.readJson('trendJson', []);
+    window.renderLineChart(
+        document.getElementById('usageTrend'),
+        data.map(function (d) { return d.day; }),
+        data.map(function (d) { return d.cnt; }),
+        {height: 240, color: 'primary', unit: '条'}
+    );
+});
+</script>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% block title %}{{ item.name }} - 趋势估算{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <a href="{{ url_for('prediction.index') }}" class="text-sm">← 返回趋势估算</a>
+        <h2 style="margin-top:6px;">{{ item.name }}</h2>
+        <p>{{ item.category }} · {{ item.unit }} · 当前库存 {{ current_stock }} {{ item.unit }}</p>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="label">当前库存</div>
+        <div class="value accent">{{ current_stock }} {{ item.unit }}</div>
+    </div>
+    {% if exhaustion %}
+    <div class="stat-card">
+        <div class="label">预计可用</div>
+        <div class="value {% if exhaustion.days_left < 7 %}danger{% elif exhaustion.days_left < 14 %}warning{% endif %}">
+            {{ exhaustion.days_left }} 天
+        </div>
+        <div class="hint">约 {{ exhaustion.date }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">数据可靠性</div>
+        <div class="value {% if exhaustion.reliable %}success{% else %}warning{% endif %}" style="font-size:18px;">
+            {% if exhaustion.reliable %}样本较充足{% else %}数据不足{% endif %}
+        </div>
+        <div class="hint">{{ exhaustion.msg or '仅供参考' }}</div>
+    </div>
+    {% endif %}
+</div>
+
+{% if anomaly %}
+<div class="alert alert-warning">
+    <strong>异常提示：</strong>{{ anomaly.message }}
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-title">
+        <span>不同估算窗口对比</span>
+        <span class="sub">默认窗口：{{ default_window }} 天</span>
+    </div>
+    <table>
+        <thead><tr><th>窗口</th><th>加权日均消耗</th><th>有记录天数</th><th>可靠性</th></tr></thead>
+        <tbody>
+            {% for w, p in window_predictions.items() %}
+            <tr>
+                <td>
+                    {{ w }} 天
+                    {% if w == default_window %}<span class="badge badge-info">默认</span>{% endif %}
+                </td>
+                <td><strong>{{ p.daily_avg }} {{ item.unit }}/天</strong></td>
+                <td>{{ p.data_days }} 天</td>
+                <td>
+                    {% if p.reliable %}<span class="badge badge-success">样本充足</span>
+                    {% else %}<span class="badge badge-warning">数据不足</span>{% endif %}
+                    {% if p.msg %}<span class="text-sm text-muted"> {{ p.msg }}</span>{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <div class="text-sm text-muted mt-2">加权移动平均会给近期消耗更高权重；数据不足时不会给出看似精确的结论。</div>
+</div>
+
+<div class="card">
+    <div class="card-title"><span>消耗历史</span><span class="sub">单位：{{ item.unit }}</span></div>
+    <div class="chart-container" id="historyChart"></div>
+</div>
+
+<script type="application/json" id="historyJson">{{ history|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var data = window.readJson('historyJson', []);
+    window.renderBarChart(document.getElementById('historyChart'),
+        data.map(function (d) { return d.date.slice(5); }),
+        data.map(function (d) { return d.qty; }),
+        {height: 230, color: 'blue', unit: '{{ item.unit }}'});
+});
+</script>
+{% endblock %}

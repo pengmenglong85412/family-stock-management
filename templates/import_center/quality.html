@@ -1,0 +1,55 @@
+﻿{% extends 'base.html' %}
+{% block title %}{% endblock %}
+{% block content %}
+<div class="page-header"><h2>数据质量检查</h2><p>自动检测潜在的数据问题</p></div>
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="label">总问题数</div><div class="value {% if quality.total_issues > 0 %}danger{% else %}success{% endif %}">{{ quality.total_issues }}</div></div>
+    <div class="stat-card"><div class="label">严重</div><div class="value danger">{{ quality.by_severity['高'] }}</div></div>
+    <div class="stat-card"><div class="label">中等</div><div class="value warning">{{ quality.by_severity['中'] }}</div></div>
+    <div class="stat-card"><div class="label">轻微</div><div class="value">{{ quality.by_severity['低'] }}</div></div>
+</div>
+
+<!-- 表统计 -->
+<div class="card">
+    <div class="card-title">各表记录数</div>
+    <table>
+        <thead><tr><th>表名</th><th>记录数</th></tr></thead>
+        <tbody>
+            {% for name, cnt in table_counts.items() %}
+            <tr><td><code>{{ name }}</code></td><td>{{ cnt }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if quality.issues %}
+<div class="card">
+    <div class="card-title">发现的问题</div>
+    <table>
+        <thead><tr><th>严重程度</th><th>类型</th><th>物品/位置</th><th>详情</th></tr></thead>
+        <tbody>
+            {% for issue in quality.issues %}
+            <tr>
+                <td>
+                    {% if issue.severity == '高' %}<span class="badge badge-danger">严重</span>
+                    {% elif issue.severity == '中' %}<span class="badge badge-warning">中等</span>
+                    {% else %}<span class="badge badge-default">轻微</span>{% endif %}
+                </td>
+                <td>{{ issue.type }}</td>
+                <td>{{ issue.item }}</td>
+                <td class="text-sm">{{ issue.detail }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="icon">✅</div>
+    <div class="title">数据质量检查通过</div>
+    <div class="desc">未发现严重问题</div>
+</div>
+{% endif %}
+
+{% endblock %}

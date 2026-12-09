@@ -1,0 +1,32 @@
+{
+  "package_name": "家庭物资智能管理系统演示数据包",
+  "version": "1.0",
+  "simulated": true,
+  "date_range": {
+    "records_start": "2026-09-05",
+    "usage_end": "2026-12-08",
+    "meal_plan_start": "2026-12-09",
+    "meal_plan_end": "2026-12-15"
+  },
+  "counts": {
+    "items": 50,
+    "purchase_batches": 130,
+    "usage_records": 2301,
+    "waste_records": 30,
+    "recipes": 80,
+    "recipe_ingredient_links": 241,
+    "meal_plan_items": 35
+  },
+  "files": [
+    "物品基础信息.csv",
+    "购买批次.csv",
+    "历史消耗记录.csv",
+    "浪费记录.csv",
+    "菜谱主表.csv",
+    "菜谱食材关联.csv",
+    "示例菜单计划.csv",
+    "演示数据.xlsx",
+    "README_导入说明.txt"
+  ],
+  "notice": "All records are simulated for demonstration and testing only."
+}

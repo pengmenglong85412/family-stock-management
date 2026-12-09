@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ project_name }}{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21V12h6v9"/>
+    </symbol>
+    <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/>
+        <rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>
+    </symbol>
+    <symbol id="i-items" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/>
+    </symbol>
+    <symbol id="i-inventory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>
+    </symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/>
+        <path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.5L21 7H6"/>
+    </symbol>
+    <symbol id="i-usage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/>
+    </symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>
+    </symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 17l6-6 4 4 7-8"/><path d="M14 7h6v6"/>
+    </symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
+        <path d="M12 9v4"/><path d="M12 17h.01"/>
+    </symbol>
+    <symbol id="i-recipe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M6 3v8a3 3 0 0 0 3 3v7"/><path d="M6 3v5"/><path d="M9 3v5"/>
+        <path d="M17 3c-2 3-2 6 0 8v10"/>
+    </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M3 11h18"/>
+    </symbol>
+    <symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
+    </symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+    </symbol>
+    <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M20 6L9 17l-5-5"/>
+    </symbol>
+</svg>
+
+<div class="app-container">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-mark"><svg><use href="#i-logo"/></svg></span>
+            <div>
+                <h1>家庭物资管理</h1>
+                <p>库存 · 消耗 · 分析</p>
+            </div>
+        </div>
+
+        <div class="nav-group-title">概览</div>
+        <a href="{{ url_for('main.dashboard') }}" class="nav-item {% if request.endpoint == 'main.dashboard' %}active{% endif %}">
+            <svg><use href="#i-dashboard"/></svg><span>总览</span>
+        </a>
+
+        <div class="nav-group-title">物资管理</div>
+        <a href="{{ url_for('items.list_items') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('items') and request.endpoint != 'items.frequent_items' %}active{% endif %}">
+            <svg><use href="#i-inventory"/></svg><span>物品与库存</span>
+        </a>
+        <a href="{{ url_for('items.frequent_items') }}" class="nav-item {% if request.endpoint == 'items.frequent_items' %}active{% endif %}">
+            <svg><use href="#i-items"/></svg><span>常用物品</span>
+        </a>
+
+        <div class="nav-group-title">分析</div>
+        <a href="{{ url_for('analysis.consumption_analysis') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('analysis') %}active{% endif %}">
+            <svg><use href="#i-chart"/></svg><span>数据分析</span>
+        </a>
+        <a href="{{ url_for('prediction.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('prediction') %}active{% endif %}">
+            <svg><use href="#i-trend"/></svg><span>趋势估算</span>
+        </a>
+        <a href="{{ url_for('waste.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('waste') %}active{% endif %}">
+            <svg><use href="#i-warning"/></svg><span>闲置与临期</span>
+        </a>
+
+        <div class="nav-group-title">菜谱规划</div>
+        <a href="{{ url_for('recipes.list_recipes') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('recipes') %}active{% endif %}">
+            <svg><use href="#i-recipe"/></svg><span>菜谱中心</span>
+        </a>
+        <a href="{{ url_for('mealplan.list_plans') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('mealplan') %}active{% endif %}">
+            <svg><use href="#i-calendar"/></svg><span>菜单计划</span>
+        </a>
+
+        <div class="nav-group-title">系统</div>
+        <a href="{{ url_for('import.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('import') %}active{% endif %}">
+            <svg><use href="#i-import"/></svg><span>数据导入</span>
+        </a>
+        <a href="{{ url_for('settings.index') }}" class="nav-item {% if request.endpoint and request.endpoint.startswith('settings') %}active{% endif %}">
+            <svg><use href="#i-settings"/></svg><span>系统设置</span>
+        </a>
+    </aside>
+
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, msg in messages %}
+                    <div class="alert alert-{{ category }}">{{ msg }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
