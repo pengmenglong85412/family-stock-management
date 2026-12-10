@@ -83,7 +83,7 @@ http://127.0.0.1:5000
 
 `render.yaml` 关键配置：
 
-- 启动命令：`gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT app:app`
+- 启动命令：`gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT wsgi:app`
 - `plan: free`，不配置付费持久磁盘；
 - 数据库使用项目内临时文件系统，`SECRET_KEY` 由 Render 自动生成。
 
@@ -96,7 +96,8 @@ http://127.0.0.1:5000
 ## 目录结构
 
 ```
-app.py                 应用入口（模块级 app 供 gunicorn app:app 使用）
+app.py                 本地开发入口（python app.py）
+wsgi.py                Render/gunicorn 生产入口（wsgi:app）
 config.py              路径与配置（支持 DATA_DIR / DATABASE_PATH / PORT 等环境变量）
 render.yaml            Render 部署蓝图
 app/
