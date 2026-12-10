@@ -75,7 +75,7 @@ def _monthly_series(db, item_id, months=12):
         row = db.query_one(
             """SELECT COALESCE(SUM(quantity), 0) as total
                FROM usage_records
-               WHERE item_id = ? AND date(used_at) >= date(?) AND date(used_at) <= date(?)""",
+               WHERE original_item_id = ? AND date(used_at) >= date(?) AND date(used_at) <= date(?)""",
             (item_id, first.strftime('%Y-%m-%d'), last.strftime('%Y-%m-%d'))
         )
         labels.append('%d-%02d' % (year, month))
@@ -89,11 +89,33 @@ def consumption_analysis():
     inv = InventoryService(db)
 
     items = db.query(
-        """SELECT item_id, name, unit, category FROM items WHERE is_active = 1
-           ORDER BY CASE category WHEN '食品' THEN 0 ELSE 1 END, category, name"""
+        """SELECT item_id, name, unit, category, is_active, 0 AS is_deleted
+           FROM items"""
     )
-    item_id = request.args.get('item_id') or (items[0]['item_id'] if items else '')
-    item = next((x for x in items if x['item_id'] == item_id), None)
+    snapshot_rows = db.query(
+        """SELECT u.original_item_id AS item_id, u.item_name AS name,
+                  u.unit, u.item_category AS category
+           FROM usage_records u
+           WHERE TRIM(COALESCE(u.original_item_id, '')) <> ''
+             AND NOT EXISTS (
+                 SELECT 1 FROM items i WHERE i.item_id = u.original_item_id
+             )
+           ORDER BY u.used_at, u.rowid"""
+    )
+    deleted_items = {}
+    for row in snapshot_rows:
+        row['is_active'] = 0
+        row['is_deleted'] = 1
+        deleted_items[row['item_id']] = row
+    items.extend(deleted_items.values())
+    items.sort(key=lambda x: (
+        0 if x['category'] in DAILY_CATEGORIES else 1, x['category'], x['name']))
+
+    requested_id = request.args.get('item_id', '')
+    item = next((x for x in items if x['item_id'] == requested_id), None)
+    if not item and items:
+        item = items[0]
+    item_id = item['item_id'] if item else ''
 
     analysis = None
     monthly_labels, monthly_values = [], []
@@ -120,14 +142,14 @@ def consumption_analysis():
         records = db.query(
             """SELECT usage_id, used_at, quantity, unit, usage_type, note
                FROM usage_records
-               WHERE item_id = ? AND date(used_at) >= date(?) AND date(used_at) <= date(?)
+               WHERE original_item_id = ? AND date(used_at) >= date(?) AND date(used_at) <= date(?)
                ORDER BY used_at DESC""",
             (item['item_id'], start.strftime('%Y-%m-%d'), end.strftime('%Y-%m-%d'))
         )
         total_qty = sum(r['quantity'] for r in records)
         record_count = len(records)
         last_used = db.query_one(
-            "SELECT MAX(used_at) as last_used FROM usage_records WHERE item_id = ?",
+            "SELECT MAX(used_at) as last_used FROM usage_records WHERE original_item_id = ?",
             (item['item_id'],)
         )['last_used']
 
@@ -137,7 +159,7 @@ def consumption_analysis():
         prev_row = db.query_one(
             """SELECT COALESCE(SUM(quantity), 0) as total, COUNT(*) as cnt
                FROM usage_records
-               WHERE item_id = ? AND date(used_at) >= date(?) AND date(used_at) <= date(?)""",
+               WHERE original_item_id = ? AND date(used_at) >= date(?) AND date(used_at) <= date(?)""",
             (item['item_id'], prev_start.strftime('%Y-%m-%d'), prev_end.strftime('%Y-%m-%d'))
         )
         prev_total = prev_row['total'] if prev_row else 0
@@ -166,7 +188,7 @@ def consumption_analysis():
             'agg': agg,
             'start': start.strftime('%Y-%m-%d'),
             'end': end.strftime('%Y-%m-%d'),
-            'current_stock': inv.calculate_stock(item['item_id']),
+            'current_stock': 0 if item['is_deleted'] else inv.calculate_stock(item['item_id']),
             'total_qty': round(total_qty, 3),
             'record_count': record_count,
             'last_used': last_used,
@@ -182,12 +204,16 @@ def consumption_analysis():
             'is_daily_category': is_daily,
         }
 
-    # 分类活跃度（记录条数，不做不同单位数量相加）
+    # 历史分类活跃度使用流水快照，已删除物品仍计入历史。
     category_overview = db.query(
-        """SELECT i.category, COUNT(*) as cnt, COUNT(DISTINCT u.item_id) as items
-           FROM usage_records u JOIN items i ON u.item_id = i.item_id
-           WHERE i.is_active = 1 AND date(u.used_at) >= date('now', '-30 days')
-           GROUP BY i.category ORDER BY cnt DESC"""
+        """SELECT COALESCE(NULLIF(u.item_category, ''), i.category, '未分类') AS category,
+                  COUNT(*) AS cnt,
+                  COUNT(DISTINCT COALESCE(NULLIF(u.original_item_id, ''), u.item_id, '')) AS item_count
+           FROM usage_records u
+           LEFT JOIN items i ON u.item_id = i.item_id
+           WHERE date(u.used_at) >= date('now', '-30 days')
+           GROUP BY COALESCE(NULLIF(u.item_category, ''), i.category, '未分类')
+           ORDER BY cnt DESC"""
     )
 
     return render_template('analysis/index.html',
@@ -211,16 +237,15 @@ def api_trend():
     if item_id:
         rows = db.query(
             """SELECT date(used_at) as day, SUM(quantity) as total
-               FROM usage_records WHERE item_id = ? AND date(used_at) >= date(?)
+               FROM usage_records WHERE original_item_id = ? AND date(used_at) >= date(?)
                GROUP BY date(used_at) ORDER BY day""",
             (item_id, start)
         )
     else:
         rows = db.query(
-            """SELECT date(u.used_at) as day, COUNT(*) as total
-               FROM usage_records u JOIN items i ON u.item_id = i.item_id
-               WHERE i.is_active = 1 AND date(u.used_at) >= date(?)
-               GROUP BY date(u.used_at) ORDER BY day""",
+            """SELECT date(used_at) as day, COUNT(*) as total
+               FROM usage_records WHERE date(used_at) >= date(?)
+               GROUP BY date(used_at) ORDER BY day""",
             (start,)
         )
 

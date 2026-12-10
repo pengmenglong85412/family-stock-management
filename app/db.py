@@ -29,8 +29,10 @@ CREATE TABLE IF NOT EXISTS items (
 -- ============================================
 CREATE TABLE IF NOT EXISTS opening_inventories (
     opening_id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
     item_name TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
     opening_date TEXT NOT NULL,
     quantity REAL NOT NULL,
     unit TEXT NOT NULL,
@@ -38,7 +40,7 @@ CREATE TABLE IF NOT EXISTS opening_inventories (
     note TEXT DEFAULT '',
     is_demo_data INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE SET NULL
 );
 
 -- ============================================
@@ -46,8 +48,10 @@ CREATE TABLE IF NOT EXISTS opening_inventories (
 -- ============================================
 CREATE TABLE IF NOT EXISTS purchase_batches (
     purchase_id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
     item_name TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
     purchase_date TEXT NOT NULL,
     quantity REAL NOT NULL,
     unit TEXT NOT NULL,
@@ -56,7 +60,7 @@ CREATE TABLE IF NOT EXISTS purchase_batches (
     batch_note TEXT DEFAULT '',
     is_demo_data INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE SET NULL
 );
 
 -- ============================================
@@ -64,8 +68,10 @@ CREATE TABLE IF NOT EXISTS purchase_batches (
 -- ============================================
 CREATE TABLE IF NOT EXISTS usage_records (
     usage_id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
     item_name TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
     used_at TEXT NOT NULL,
     quantity REAL NOT NULL,
     unit TEXT NOT NULL,
@@ -74,7 +80,7 @@ CREATE TABLE IF NOT EXISTS usage_records (
     note TEXT DEFAULT '',
     is_demo_data INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE SET NULL
 );
 
 -- ============================================
@@ -82,8 +88,11 @@ CREATE TABLE IF NOT EXISTS usage_records (
 -- ============================================
 CREATE TABLE IF NOT EXISTS inventory_adjustments (
     adjust_id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
     item_name TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
+    unit TEXT DEFAULT '',
     adjust_date TEXT NOT NULL,
     adjust_type TEXT NOT NULL,
     before_quantity REAL DEFAULT 0,
@@ -93,7 +102,7 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     note TEXT DEFAULT '',
     is_demo_data INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE SET NULL
 );
 
 -- ============================================
@@ -101,8 +110,10 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
 -- ============================================
 CREATE TABLE IF NOT EXISTS waste_records (
     waste_id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
     item_name TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
     waste_date TEXT NOT NULL,
     quantity REAL NOT NULL,
     unit TEXT NOT NULL,
@@ -110,7 +121,7 @@ CREATE TABLE IF NOT EXISTS waste_records (
     note TEXT DEFAULT '',
     is_demo_data INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE SET NULL
 );
 
 -- ============================================
@@ -118,8 +129,10 @@ CREATE TABLE IF NOT EXISTS waste_records (
 -- ============================================
 CREATE TABLE IF NOT EXISTS return_records (
     return_id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
     item_name TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
     return_date TEXT NOT NULL,
     quantity REAL NOT NULL,
     unit TEXT NOT NULL,
@@ -127,7 +140,7 @@ CREATE TABLE IF NOT EXISTS return_records (
     note TEXT DEFAULT '',
     is_demo_data INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+    FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE SET NULL
 );
 
 -- ============================================
@@ -159,7 +172,9 @@ CREATE TABLE IF NOT EXISTS recipe_ingredients (
     recipe_id TEXT NOT NULL,
     recipe_name TEXT DEFAULT '',
     ingredient_name TEXT NOT NULL,
-    item_id TEXT DEFAULT '',
+    item_id TEXT DEFAULT NULL,
+    original_item_id TEXT DEFAULT '',
+    item_category TEXT DEFAULT '',
     quantity REAL,
     unit TEXT DEFAULT '',
     is_optional INTEGER DEFAULT 0,
@@ -213,7 +228,53 @@ CREATE INDEX IF NOT EXISTS idx_opening_item ON opening_inventories(item_id);
 CREATE INDEX IF NOT EXISTS idx_recipe_ing_recipe ON recipe_ingredients(recipe_id);
 CREATE INDEX IF NOT EXISTS idx_recipe_ing_item ON recipe_ingredients(item_id);
 CREATE INDEX IF NOT EXISTS idx_mealplan_date ON meal_plans(plan_date);
+CREATE INDEX IF NOT EXISTS idx_usage_original_item ON usage_records(original_item_id);
+CREATE INDEX IF NOT EXISTS idx_purchases_original_item ON purchase_batches(original_item_id);
+CREATE INDEX IF NOT EXISTS idx_recipe_ing_original_item ON recipe_ingredients(original_item_id);
 """
+
+
+def _create_snapshot_triggers(conn):
+    """新业务写入时冻结物品身份与展示快照，历史更新不回写。"""
+    tables = (
+        'opening_inventories', 'purchase_batches', 'usage_records',
+        'inventory_adjustments', 'waste_records', 'return_records',
+    )
+    for table in tables:
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS trg_%s_snapshot
+            AFTER INSERT ON %s
+            FOR EACH ROW
+            WHEN NEW.item_id IS NOT NULL AND NEW.item_id <> ''
+            BEGIN
+                UPDATE %s SET
+                    original_item_id = COALESCE(NULLIF(NEW.original_item_id, ''), NEW.item_id),
+                    item_name = COALESCE(
+                        NULLIF(NEW.item_name, ''),
+                        (SELECT name FROM items WHERE item_id = NEW.item_id), ''),
+                    item_category = COALESCE(
+                        NULLIF(NEW.item_category, ''),
+                        (SELECT category FROM items WHERE item_id = NEW.item_id), ''),
+                    unit = COALESCE(
+                        NULLIF(NEW.unit, ''),
+                        (SELECT unit FROM items WHERE item_id = NEW.item_id), '')
+                WHERE rowid = NEW.rowid;
+            END
+        """ % (table, table, table))
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS trg_recipe_ingredients_snapshot
+        AFTER INSERT ON recipe_ingredients
+        FOR EACH ROW
+        WHEN NEW.item_id IS NOT NULL AND NEW.item_id <> ''
+        BEGIN
+            UPDATE recipe_ingredients SET
+                original_item_id = COALESCE(NULLIF(NEW.original_item_id, ''), NEW.item_id),
+                item_category = COALESCE(
+                    NULLIF(NEW.item_category, ''),
+                    (SELECT category FROM items WHERE item_id = NEW.item_id), '')
+            WHERE rowid = NEW.rowid;
+        END
+    """)
 
 
 class Database:
@@ -222,14 +283,16 @@ class Database:
     def __init__(self, db_path):
         self.db_path = db_path
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
-        from app.migrations import migrate_legacy_schema
+        from app.migrations import migrate_legacy_schema, migrate_history_schema
         migrate_legacy_schema(db_path)
+        migrate_history_schema(db_path)
         self._init_schema()
 
     def _init_schema(self):
         """初始化数据库表结构"""
         with self.get_conn() as conn:
             conn.executescript(SCHEMA_SQL)
+            _create_snapshot_triggers(conn)
 
     def get_conn(self):
         """获取数据库连接（上下文管理器）"""

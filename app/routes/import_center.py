@@ -7,6 +7,8 @@ import tempfile
 from datetime import datetime
 from app.db import Database
 from config import MAIN_DB
+from app.services.inventory import parse_quantity
+from app.services.item_lifecycle import ItemLifecycleService
 
 import_bp = Blueprint('import', __name__)
 
@@ -101,43 +103,74 @@ def file_import():
     return render_template('import_center/file.html')
 
 
+def _active_import_item(conn, item_id):
+    item = conn.execute(
+        "SELECT item_id, name, unit, is_active FROM items WHERE item_id = ?", (item_id,)
+    ).fetchone()
+    if not item:
+        raise ValueError('物品 %s 不存在' % item_id)
+    if not item['is_active']:
+        raise ValueError('物品 %s 已停用，不能导入新库存记录' % item_id)
+    return item
+
+
 def import_to_table(db, import_type, records):
-    """将数据导入对应表"""
+    """将数据导入对应表，库存数量与当前启用物品使用统一校验规则。"""
+    if import_type not in EXPORT_CONFIG:
+        return {'success': False, 'imported': 0, 'errors': ['未知的导入类型: %s' % import_type]}
     success = 0
     errors = []
 
     with db.get_conn() as conn:
-        for row in records:
+        for line_no, row in enumerate(records, start=2):
             try:
                 if import_type == 'items':
-                    conn.execute("""
+                    item_id = str(row.get('item_id', '') or '').strip()
+                    current = conn.execute(
+                        "SELECT 1 FROM items WHERE item_id = ?", (item_id,)
+                    ).fetchone()
+                    if not current:
+                        for table in ItemLifecycleService.HISTORY_TABLES:
+                            historical = conn.execute(
+                                "SELECT 1 FROM %s WHERE original_item_id = ? LIMIT 1" % table,
+                                (item_id,),
+                            ).fetchone()
+                            if historical:
+                                raise ValueError('编号 %s 属于已删除历史物品，不能复用' % item_id)
+                    cursor = conn.execute("""
                         INSERT OR IGNORE INTO items (item_id, name, category, unit, storage_note, is_active, is_demo_data)
                         VALUES (?,?,?,?,?,1,0)
-                    """, (row.get('item_id', ''), row.get('name', ''), row.get('category', '食品'),
+                    """, (item_id, row.get('name', ''), row.get('category', '食品'),
                           row.get('unit', '个'), row.get('storage_note', '')))
-                elif import_type == 'purchases':
-                    qty = float(row.get('quantity', 0) or 0)
-                    conn.execute("""
+                    success += cursor.rowcount
+                    continue
+
+                item_id = str(row.get('item_id', '') or '').strip()
+                item = _active_import_item(conn, item_id)
+                unit = str(row.get('unit', '') or item['unit']).strip()
+                if unit != item['unit']:
+                    raise ValueError('导入单位「%s」与物品单位「%s」不一致' % (unit, item['unit']))
+                qty, error = parse_quantity(row.get('quantity'), item['unit'])
+                if error:
+                    raise ValueError(error)
+
+                if import_type == 'purchases':
+                    cursor = conn.execute("""
                         INSERT OR IGNORE INTO purchase_batches
                         (purchase_id, item_id, item_name, purchase_date, quantity, unit, batch_note, is_demo_data)
                         VALUES (?,?,?,?,?,?,?,0)
-                    """, (row.get('purchase_id', ''), row.get('item_id', ''), row.get('item_name', ''),
-                          row.get('purchase_date', ''), qty, row.get('unit', '个'),
-                          row.get('batch_note', '')))
-                elif import_type == 'usage':
-                    conn.execute("""
+                    """, (row.get('purchase_id', ''), item_id, item['name'],
+                          row.get('purchase_date', ''), qty, item['unit'], row.get('batch_note', '')))
+                else:
+                    cursor = conn.execute("""
                         INSERT OR IGNORE INTO usage_records
                         (usage_id, item_id, item_name, used_at, quantity, unit, usage_type, note, is_demo_data)
                         VALUES (?,?,?,?,?,?,?,?,0)
-                    """, (row.get('usage_id', ''), row.get('item_id', ''), row.get('item_name', ''),
-                          row.get('used_at', ''), float(row.get('quantity', 0) or 0),
-                          row.get('unit', '个'), row.get('usage_type', '日常领用'), row.get('note', '')))
-                else:
-                    errors.append(f'未知的导入类型: {import_type}')
-                    break
-                success += 1
+                    """, (row.get('usage_id', ''), item_id, item['name'], row.get('used_at', ''),
+                          qty, item['unit'], row.get('usage_type', '日常领用'), row.get('note', '')))
+                success += cursor.rowcount
             except Exception as e:
-                errors.append(f"行 {success+1}: {str(e)}")
+                errors.append('行 %d: %s' % (line_no, e))
 
     return {'success': len(errors) == 0, 'imported': success, 'errors': errors[:20]}
 

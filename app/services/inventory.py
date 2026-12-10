@@ -2,25 +2,56 @@
 import sqlite3
 from datetime import datetime, timedelta
 from collections import defaultdict
+from decimal import Decimal, InvalidOperation
 import math
+import re
 
 # 离散计量单位：库存与录入数量按整数处理
 DISCRETE_UNITS = {
     '个', '支', '张', '包', '瓶', '盒', '袋', '罐', '卷', '块', '根', '棵',
     '条', '把', '件', '双', '片', '粒', '只', '套', '台', '本', '册', '份',
-    '碗', '杯', '听', '桶', '箱', '组', '枚', '颗', '副', '对',
+    '碗', '杯', '听', '桶', '箱', '组', '枚', '颗', '副', '对', '节', '辆',
 }
+
+_QUANTITY_TEXT = re.compile(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$')
 
 
 def is_discrete_unit(unit):
     return (unit or '').strip() in DISCRETE_UNITS
 
 
+def parse_quantity(raw, unit, allow_zero=False):
+    """解析用户数量输入；非法离散小数直接拒绝，不做四舍五入修正。"""
+    text = '' if raw is None else str(raw).strip()
+    if not text or not _QUANTITY_TEXT.fullmatch(text):
+        return None, '数量格式不正确'
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        return None, '数量格式不正确'
+    if not number.is_finite():
+        return None, '数量格式不正确'
+    if number < 0:
+        return None, '数量不能为负数'
+    if number == 0 and not allow_zero:
+        return None, '数量必须大于 0'
+    if is_discrete_unit(unit):
+        if number != number.to_integral_value():
+            return None, '该物品单位为「%s」，请填写整数' % unit
+        return int(number), None
+    normalized = number.normalize()
+    if max(0, -normalized.as_tuple().exponent) > 3:
+        return None, '连续单位数量最多保留 3 位小数'
+    return float(number), None
+
+
 def normalize_quantity(value, unit):
-    """离散单位取整，连续单位保留三位小数"""
+    """仅用于库存计算结果的展示精度，不用于接受或修正用户输入。"""
     try:
         number = float(value)
     except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(number):
         return 0
     if is_discrete_unit(unit):
         return int(round(number))
@@ -373,8 +404,11 @@ class WasteAnalysisService:
     def get_waste_summary(self, days=90):
         start = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d')
         waste = self.db.query(
-            """SELECT w.*, i.name, i.unit, i.category
-               FROM waste_records w JOIN items i ON w.item_id = i.item_id
+            """SELECT w.*,
+                      COALESCE(NULLIF(w.item_name, ''), i.name, '未知物品') AS name,
+                      COALESCE(NULLIF(w.item_category, ''), i.category, '未分类') AS category
+               FROM waste_records w
+               LEFT JOIN items i ON w.item_id = i.item_id
                WHERE w.waste_date >= ? ORDER BY w.waste_date DESC""",
             (start,)
         )
@@ -442,7 +476,11 @@ class RecipeService:
 
     def get_ingredients(self, recipe_id):
         return self.db.query(
-            "SELECT * FROM recipe_ingredients WHERE recipe_id = ?", (recipe_id,)
+            """SELECT ri.*, i.is_active AS current_is_active
+               FROM recipe_ingredients ri
+               LEFT JOIN items i ON i.item_id = ri.item_id
+               WHERE ri.recipe_id = ? ORDER BY ri.rowid""",
+            (recipe_id,),
         )
 
     def _alias_map(self):
@@ -463,17 +501,13 @@ class RecipeService:
 
     @staticmethod
     def _name_matches(name, candidates, alias_map):
-        """名称匹配：精确、别名归一化或双向包含"""
+        """剩菜模式仅做精确名称/别名归一化，避免模糊匹配错用食材。"""
         n = (name or '').strip().lower()
         key = alias_map.get(n, n)
         for cand in candidates:
             c = (cand or '').strip().lower()
             ck = alias_map.get(c, c)
-            if not c or not n:
-                continue
-            if n == c or key == ck:
-                return True
-            if n in c or c in n:
+            if n and c and key == ck:
                 return True
         return False
 
@@ -517,44 +551,48 @@ class RecipeService:
 
         return sorted(results, key=lambda x: (-x['used_count'], x['missing'], -x['match_score']))
 
-    def match_by_stock(self):
-        """根据结构化食材关联和真实库存匹配可做菜谱"""
+    def match_by_stock(self, people_count=None):
+        """仅以 item_id 对当前启用库存匹配，且食材用量必须明确并充足。"""
         inv = InventoryService(self.db)
-        all_stock = inv.get_all_stock()
-        stock_by_name = {s['name']: s for s in all_stock if s['current_stock'] > 0}
-        stock_by_id = {s['item_id']: s for s in all_stock if s['current_stock'] > 0}
+        stock_by_id = {s['item_id']: s for s in inv.get_all_stock()}
 
         recipes = self.get_all()
         results = []
         for r in recipes:
             ings = self.get_ingredients(r['recipe_id'])
             matched = 0
-            missing = 0
             missing_ings = []
             required = [i for i in ings if not i.get('is_optional')]
             optional = [i for i in ings if i.get('is_optional')]
+            servings = r.get('servings') or 1
 
             def in_stock(ing):
-                if ing.get('item_id') and ing['item_id'] in stock_by_id:
-                    return True
-                return ing['ingredient_name'] in stock_by_name
+                stock = stock_by_id.get(ing.get('item_id'))
+                if not stock or stock['current_stock'] <= 0 or ing.get('quantity') is None:
+                    return False
+                if ing.get('unit') and ing['unit'] != stock['unit']:
+                    return False
+                required_qty = float(ing['quantity'])
+                if people_count:
+                    required_qty *= people_count / servings
+                return required_qty > 0 and stock['current_stock'] + 1e-9 >= required_qty
 
             for ing in required:
                 if in_stock(ing):
                     matched += 1
                 else:
-                    missing += 1
                     missing_ings.append(ing['ingredient_name'])
 
-            total = len(required) or 1
+            total = len(required)
+            missing = len(missing_ings)
             results.append({
                 **r,
                 'matched': matched, 'missing': missing,
-                'match_score': round(matched / total, 2),
+                'match_score': round(matched / total, 2) if total else 0,
                 'missing_ings': missing_ings,
                 'required_ings': [i['ingredient_name'] for i in required],
                 'optional_ings': [i['ingredient_name'] for i in optional],
-                'can_make': matched == total and total > 0
+                'can_make': total > 0 and matched == total,
             })
         return sorted(results, key=lambda x: -x['match_score'])
 

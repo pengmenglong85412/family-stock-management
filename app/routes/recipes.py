@@ -10,8 +10,11 @@ recipes_bp = Blueprint('recipes', __name__)
 def _attach_ingredients(db, recipes):
     """为菜谱批量附加结构化食材与用量"""
     rows = db.query(
-        """SELECT recipe_id, ingredient_name, quantity, unit, is_optional
-           FROM recipe_ingredients ORDER BY recipe_id, rowid"""
+        """SELECT ri.recipe_id, ri.ingredient_name, ri.quantity, ri.unit, ri.is_optional,
+                  ri.item_id, ri.original_item_id, i.is_active AS current_is_active
+           FROM recipe_ingredients ri
+           LEFT JOIN items i ON i.item_id = ri.item_id
+           ORDER BY ri.recipe_id, ri.rowid"""
     )
     mapping = {}
     for ing in rows:
@@ -77,10 +80,27 @@ def recipe_detail(recipe_id):
 
     ingredients = rs.get_ingredients(recipe_id)
 
-    # 库存匹配情况
+    # 当前库存状态只认结构化 item_id；原食材名称、数量和单位不改写。
     inv = InventoryService(db)
-    stock_map = {s['name']: s for s in inv.get_all_stock() if s['current_stock'] > 0}
+    stock_map = {s['item_id']: s for s in inv.get_all_stock()}
     for ing in ingredients:
-        ing['in_stock'] = ing['ingredient_name'] in stock_map
+        stock = stock_map.get(ing.get('item_id'))
+        ing['in_stock'] = False
+        if not ing.get('item_id'):
+            ing['stock_status'] = '已删除' if ing.get('original_item_id') else '未关联'
+        elif ing.get('current_is_active') != 1:
+            ing['stock_status'] = '已停用'
+        elif not stock or stock['current_stock'] <= 0:
+            ing['stock_status'] = '缺货'
+        elif ing.get('quantity') is None:
+            ing['stock_status'] = '用量未确认'
+        elif ing.get('unit') and ing['unit'] != stock['unit']:
+            ing['stock_status'] = '单位不一致'
+        elif stock['current_stock'] + 1e-9 < float(ing['quantity']):
+            ing['stock_status'] = '库存不足'
+        else:
+            ing['stock_status'] = '有库存'
+            ing['in_stock'] = True
+        ing['current_stock'] = stock['current_stock'] if stock else None
 
     return render_template('recipes/detail.html', recipe=recipe, ingredients=ingredients)

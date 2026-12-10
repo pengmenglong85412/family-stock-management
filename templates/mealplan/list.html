@@ -43,6 +43,13 @@
                         <div>
                             <a href="{{ url_for('recipes.recipe_detail', recipe_id=p.recipe_id) }}">{{ p.recipe_name }}</a>
                             <span class="text-sm text-muted">（{{ p.people_count }}人份）</span>
+                            {% if p.unavailable_ings %}
+                            <div class="text-sm text-muted mt-1">当前不可用：
+                                {% for ing in p.unavailable_ings %}
+                                <span class="badge badge-warning">{{ ing.name }}{% if ing.quantity is not none %} {{ ing.quantity|qty(ing.unit) }}{{ ing.unit }}{% endif %} · {{ ing.status }}</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
                         </div>
                         <button class="btn btn-sm btn-ghost" onclick="deletePlan('{{ p.plan_id }}', '{{ p.recipe_name }}')" title="删除该餐次">删除</button>
                     </div>

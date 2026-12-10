@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, request, jsonify, redirect, url_fo
 from uuid import uuid4
 from app.db import Database
 from config import MAIN_DB
-from app.services.inventory import InventoryService, is_discrete_unit, normalize_quantity
+from app.services.inventory import InventoryService, is_discrete_unit, parse_quantity
 
 inventory_bp = Blueprint('inventory', __name__)
 
@@ -23,20 +23,15 @@ def adjust_stock():
     if request.method == 'POST':
         data = request.form
         item_id = data.get('item_id')
-        item = db.query_one("SELECT name, unit FROM items WHERE item_id=?", (item_id,))
+        item = db.query_one("SELECT name, unit, is_active FROM items WHERE item_id=?", (item_id,))
         if not item:
             return jsonify({'success': False, 'message': '物品不存在'}), 400
+        if not item['is_active']:
+            return jsonify({'success': False, 'message': '物品已停用，请重新启用后再进行库存操作'}), 409
 
-        try:
-            new_qty = float(data.get('new_quantity', 0))
-        except (TypeError, ValueError):
-            return jsonify({'success': False, 'message': '数量格式不正确'}), 400
-        if new_qty < 0:
-            return jsonify({'success': False, 'message': '数量不能为负数'}), 400
-        if is_discrete_unit(item['unit']) and abs(new_qty - round(new_qty)) > 1e-6:
-            return jsonify({'success': False,
-                            'message': '该物品单位为「%s」，请填写整数' % item['unit']}), 400
-        new_qty = normalize_quantity(new_qty, item['unit'])
+        new_qty, error = parse_quantity(data.get('new_quantity'), item['unit'], allow_zero=True)
+        if error:
+            return jsonify({'success': False, 'message': error}), 400
 
         reason = data.get('reason', '')
         adjust_type = '盘点调整'
@@ -74,20 +69,15 @@ def opening_inventory():
         opening_id = 'OI' + uuid4().hex[:12].upper()
 
         item_id = data.get('item_id')
-        item = db.query_one("SELECT name, unit FROM items WHERE item_id=?", (item_id,))
+        item = db.query_one("SELECT name, unit, is_active FROM items WHERE item_id=?", (item_id,))
         if not item:
             return jsonify({'success': False, 'message': '物品不存在'}), 400
+        if not item['is_active']:
+            return jsonify({'success': False, 'message': '物品已停用，请重新启用后再进行库存操作'}), 409
 
-        try:
-            qty = float(data.get('quantity', 0))
-        except (TypeError, ValueError):
-            return jsonify({'success': False, 'message': '数量格式不正确'}), 400
-        if qty <= 0:
-            return jsonify({'success': False, 'message': '数量必须大于 0'}), 400
-        if is_discrete_unit(item['unit']) and abs(qty - round(qty)) > 1e-6:
-            return jsonify({'success': False,
-                            'message': '该物品单位为「%s」，请填写整数' % item['unit']}), 400
-        qty = normalize_quantity(qty, item['unit'])
+        qty, error = parse_quantity(data.get('quantity'), item['unit'])
+        if error:
+            return jsonify({'success': False, 'message': error}), 400
 
         db.execute("""
             INSERT INTO opening_inventories
@@ -104,8 +94,7 @@ def opening_inventory():
 
     items = db.query("SELECT item_id, name, unit, category FROM items WHERE is_active = 1 ORDER BY name")
     openings = db.query("""
-        SELECT oi.*, i.name FROM opening_inventories oi
-        JOIN items i ON oi.item_id = i.item_id
+        SELECT oi.* FROM opening_inventories oi
         ORDER BY oi.opening_date DESC LIMIT 50
     """)
 

@@ -153,6 +153,46 @@
         container.appendChild(svg);
     };
 
+    /* ---------- 统一数量输入规则 ---------- */
+    var DISCRETE_UNITS = [
+        '个', '支', '张', '包', '瓶', '盒', '袋', '罐', '卷', '块', '根', '棵',
+        '条', '把', '件', '双', '片', '粒', '只', '套', '台', '本', '册', '份',
+        '碗', '杯', '听', '桶', '箱', '组', '枚', '颗', '副', '对', '节', '辆'
+    ];
+
+    window.isDiscreteUnit = function (unit) {
+        return DISCRETE_UNITS.indexOf(String(unit || '').trim()) !== -1;
+    };
+
+    window.quantityInputError = function (raw, unit, allowZero) {
+        var text = String(raw === null || raw === undefined ? '' : raw).trim();
+        if (!text || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return '数量格式不正确';
+        var value = Number(text);
+        if (!Number.isFinite(value)) return '数量格式不正确';
+        if (value < 0) return '数量不能为负数';
+        if (value === 0 && !allowZero) return '数量必须大于 0';
+        if (window.isDiscreteUnit(unit) && !Number.isInteger(value)) {
+            return '该物品单位为「' + unit + '」，请填写整数';
+        }
+        if (!window.isDiscreteUnit(unit)) {
+            var normalized = text.replace(/^[+-]/, '');
+            var parts = normalized.split('.');
+            if (parts.length === 2 && parts[1].replace(/0+$/, '').length > 3) {
+                return '连续单位数量最多保留 3 位小数';
+            }
+        }
+        return '';
+    };
+
+    window.applyQuantityRules = function (input, unit, allowZero) {
+        if (!input) return;
+        var discrete = window.isDiscreteUnit(unit);
+        input.step = discrete ? '1' : '0.001';
+        input.min = discrete ? (allowZero ? '0' : '1') : (allowZero ? '0' : '0.001');
+        input.inputMode = 'decimal';
+        input.title = discrete ? '离散单位请填写整数' : '连续单位最多保留 3 位小数';
+    };
+
     /* ---------- 通用：读取内嵌 JSON ---------- */
     window.readJson = function (id, fallback) {
         var el = document.getElementById(id);

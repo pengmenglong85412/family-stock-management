@@ -14,16 +14,16 @@
         <div class="form-grid">
             <div class="form-group">
                 <label>物品 *</label>
-                <select name="item_id" class="form-control" required>
+                <select name="item_id" id="openingItem" class="form-control" required>
                     <option value="">请选择...</option>
                     {% for item in items %}
-                    <option value="{{ item.item_id }}">{{ item.name }} ({{ item.unit }})</option>
+                    <option value="{{ item.item_id }}" data-unit="{{ item.unit }}">{{ item.name }} ({{ item.unit }})</option>
                     {% endfor %}
                 </select>
             </div>
             <div class="form-group">
                 <label>数量 *</label>
-                <input type="number" step="0.01" name="quantity" class="form-control" required>
+                <input type="number" step="0.001" min="0.001" id="openingQuantity" name="quantity" class="form-control" required>
             </div>
             <div class="form-group">
                 <label>录入日期</label>
@@ -66,11 +66,27 @@
 </div>
 
 <script>
+var openingItem = document.getElementById('openingItem');
+var openingQuantity = document.getElementById('openingQuantity');
+function updateOpeningRules() {
+    var option = openingItem.options[openingItem.selectedIndex];
+    window.applyQuantityRules(openingQuantity, option ? option.dataset.unit : '', false);
+}
+openingItem.addEventListener('change', updateOpeningRules);
 document.getElementById('openingForm').addEventListener('submit', function(e) {
     e.preventDefault();
+    var option = openingItem.options[openingItem.selectedIndex];
+    var error = window.quantityInputError(openingQuantity.value, option ? option.dataset.unit : '', false);
+    if (error) {
+        if (window.showToast) showToast(error, 'warning');
+        else alert(error);
+        return;
+    }
     const fd = new FormData(this);
     fetch('', {method:'POST', body:fd}).then(r=>r.json()).then(d=>{
-        alert(d.message); location.reload();
+        if (window.showToast) showToast(d.message, d.success ? 'success' : 'error');
+        else alert(d.message);
+        if (d.success) location.reload();
     });
 });
 </script>

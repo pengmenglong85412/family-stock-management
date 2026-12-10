@@ -38,7 +38,7 @@
             {% endif %}
             {% if r.ingredients_detail %}
             <div class="text-sm text-muted mt-1" style="overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;">
-                食材：{% for ing in r.ingredients_detail[:4] %}{{ ing.ingredient_name }}{% if ing.quantity %} {{ ing.quantity|qty(ing.unit) }}{{ ing.unit }}{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}{% if r.ingredients_detail|length > 4 %} 等{% endif %}
+                食材：{% for ing in r.ingredients_detail[:4] %}{{ ing.ingredient_name }}{% if ing.original_item_id and not ing.item_id %}（已删除）{% elif ing.item_id and not ing.current_is_active %}（已停用）{% endif %}{% if ing.quantity %} {{ ing.quantity|qty(ing.unit) }}{{ ing.unit }}{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}{% if r.ingredients_detail|length > 4 %} 等{% endif %}
             </div>
             {% endif %}
         </div>

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 from app.db import Database
 from config import MAIN_DB
-from app.services.inventory import RecipeService
+from app.services.inventory import RecipeService, parse_quantity
 
 mealplan_bp = Blueprint('mealplan', __name__)
 
@@ -33,8 +33,30 @@ def list_plans():
         (from_date, to_date)
     )
 
+    ingredient_rows = db.query(
+        """SELECT ri.recipe_id, ri.ingredient_name, ri.quantity, ri.unit,
+                  ri.item_id, ri.original_item_id, i.is_active AS current_is_active
+           FROM recipe_ingredients ri
+           LEFT JOIN items i ON i.item_id = ri.item_id
+           ORDER BY ri.recipe_id, ri.rowid"""
+    )
+    ingredients_by_recipe = {}
+    for ing in ingredient_rows:
+        ingredients_by_recipe.setdefault(ing['recipe_id'], []).append(ing)
+
     by_date = {}
     for p in plans:
+        unavailable = []
+        for ing in ingredients_by_recipe.get(p['recipe_id'], []):
+            if ing.get('item_id') and ing.get('current_is_active') == 1:
+                continue
+            status = '已停用' if ing.get('item_id') else (
+                '已删除' if ing.get('original_item_id') else '未关联')
+            unavailable.append({
+                'name': ing['ingredient_name'], 'quantity': ing['quantity'],
+                'unit': ing['unit'], 'status': status,
+            })
+        p['unavailable_ings'] = unavailable
         by_date.setdefault(p['plan_date'], []).append(p)
 
     return render_template('mealplan/list.html',
@@ -150,11 +172,18 @@ def generate_plan():
                 name = (name or '').strip()
                 if not name:
                     continue
-                leftovers.append({
-                    'name': name,
-                    'quantity': (qtys[idx] if idx < len(qtys) else '') or '',
-                    'unit': (units[idx] if idx < len(units) else '') or '',
-                })
+                raw_quantity = (qtys[idx] if idx < len(qtys) else '') or ''
+                unit = ((units[idx] if idx < len(units) else '') or '').strip()
+                quantity = ''
+                if str(raw_quantity).strip():
+                    quantity, error = parse_quantity(raw_quantity, unit)
+                    if error:
+                        leftovers.append({'name': name, 'quantity': raw_quantity, 'unit': unit})
+                        return render_template(
+                            'mealplan/plan_result.html', plan_items=[], days=days_count,
+                            people=people, start_date=start_date, mode=mode, saved=False,
+                            leftovers=leftovers, error='「%s」%s' % (name, error)), 400
+                leftovers.append({'name': name, 'quantity': quantity, 'unit': unit})
 
             if not leftovers:
                 return render_template('mealplan/plan_result.html',
@@ -175,8 +204,8 @@ def generate_plan():
                                        leftovers=leftovers,
                                        error='没有找到能用到这些食材的菜谱。可以尝试减少忌口食材、换一种食材名称，或先在菜谱中心补充菜谱。')
         else:
-            matched = rs.match_by_stock()
-            available = [m for m in matched if m['can_make'] or m['missing'] <= 1]
+            matched = rs.match_by_stock(people_count=people)
+            available = [m for m in matched if m['can_make']]
 
             if exclude_ingredients:
                 available = [

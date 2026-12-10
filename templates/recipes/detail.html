@@ -40,11 +40,11 @@
                 </td>
                 <td>
                     {% if ing.in_stock %}
-                        <span class="badge badge-success">✓ 有库存</span>
-                    {% elif ing.item_id %}
-                        <span class="badge badge-warning">需购买</span>
+                        <span class="badge badge-success">有库存（{{ ing.current_stock }} {{ ing.unit }}）</span>
+                    {% elif ing.stock_status in ('已删除', '未关联') %}
+                        <span class="badge badge-default">当前{{ ing.stock_status }}</span>
                     {% else %}
-                        <span class="badge badge-default">未关联</span>
+                        <span class="badge badge-warning">{{ ing.stock_status }}</span>
                     {% endif %}
                 </td>
             </tr>

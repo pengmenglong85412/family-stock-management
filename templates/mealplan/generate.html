@@ -79,13 +79,19 @@ function addRow(name, qty, unit) {
     row.style.cssText = 'display:grid; grid-template-columns: 2fr 1fr 1fr 44px; gap:8px;';
     row.innerHTML =
         '<input name="leftover_name" class="form-control" placeholder="食材 / 剩菜名称，如：番茄">' +
-        '<input name="leftover_qty" class="form-control" placeholder="数量（可选）" inputmode="decimal">' +
-        '<input name="leftover_unit" class="form-control" placeholder="单位（可选）">' +
+        '<input type="number" name="leftover_qty" class="form-control" placeholder="数量（可选）" inputmode="decimal" onchange="updateLeftoverRules(this)">' +
+        '<input name="leftover_unit" class="form-control" placeholder="单位（可选）" onchange="updateLeftoverRules(this)">' +
         '<button type="button" class="btn btn-sm btn-ghost" onclick="removeRow(this)" title="删除">删除</button>';
     wrap.appendChild(row);
     if (name) row.querySelector('[name=leftover_name]').value = name;
     if (qty) row.querySelector('[name=leftover_qty]').value = qty;
     if (unit) row.querySelector('[name=leftover_unit]').value = unit;
+    updateLeftoverRules(row.querySelector('[name=leftover_qty]'));
+}
+function updateLeftoverRules(input) {
+    var row = input.parentNode;
+    window.applyQuantityRules(row.querySelector('[name=leftover_qty]'),
+        row.querySelector('[name=leftover_unit]').value, false);
 }
 function removeRow(btn) {
     btn.parentNode.remove();
@@ -104,6 +110,19 @@ function validateLeftover() {
         if (window.showToast) showToast('请至少填写一项食材或剩菜。', 'warning');
         else alert('请至少填写一项食材或剩菜。');
         return false;
+    }
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.leftover-row'));
+    for (var i = 0; i < rows.length; i++) {
+        var name = rows[i].querySelector('[name=leftover_name]').value.trim();
+        var quantity = rows[i].querySelector('[name=leftover_qty]').value;
+        var unit = rows[i].querySelector('[name=leftover_unit]').value;
+        if (!quantity.trim()) continue;
+        var error = window.quantityInputError(quantity, unit, false);
+        if (error) {
+            if (window.showToast) showToast('「' + (name || '未命名食材') + '」' + error, 'warning');
+            else alert(error);
+            return false;
+        }
     }
     return true;
 }
@@ -143,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function () { addRow(); });
     </div>
 
     <div class="alert alert-info mt-3">
-        根据菜谱的结构化食材关联和真实库存匹配；可制作或仅缺 1 种食材的菜谱会进入候选。生成菜单只写入计划，不会自动扣减库存。
+        仅使用当前启用物品的 item_id 关联和真实库存；必需食材用量明确且按人数换算后充足，菜谱才会进入候选。生成菜单只写入计划，不会自动扣减库存。
     </div>
 
     <div class="flex gap-2">

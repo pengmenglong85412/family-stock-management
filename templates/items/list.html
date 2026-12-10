@@ -76,10 +76,10 @@
                 <div class="row-actions">
                     <button class="btn btn-sm btn-primary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
                             data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
-                            onclick="openStock(this, 'inbound')">入库</button>
+                            onclick="openStock(this, 'inbound')" {% if not item.is_active %}disabled title="停用物品需先启用"{% endif %}>入库</button>
                     <button class="btn btn-sm btn-secondary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
                             data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
-                            onclick="openStock(this, 'consume')">领用</button>
+                            onclick="openStock(this, 'consume')" {% if not item.is_active %}disabled title="停用物品需先启用"{% endif %}>领用</button>
                     <a href="{{ url_for('items.edit_item', item_id=item.item_id) }}" class="btn btn-sm btn-secondary">编辑</a>
                     {% if item.is_active %}
                     <button class="btn btn-sm btn-secondary" onclick="toggleActive('{{ item.item_id }}', '{{ item.name }}', false)">停用</button>
@@ -116,10 +116,10 @@
         <div class="mt-2 flex gap-2 flex-wrap">
             <button class="btn btn-sm btn-primary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
                     data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
-                    onclick="openStock(this, 'inbound')">入库</button>
+                    onclick="openStock(this, 'inbound')" {% if not item.is_active %}disabled title="停用物品需先启用"{% endif %}>入库</button>
             <button class="btn btn-sm btn-secondary" data-id="{{ item.item_id }}" data-name="{{ item.name }}"
                     data-unit="{{ item.unit }}" data-discrete="{{ 1 if item.is_discrete else 0 }}"
-                    onclick="openStock(this, 'consume')">领用</button>
+                    onclick="openStock(this, 'consume')" {% if not item.is_active %}disabled title="停用物品需先启用"{% endif %}>领用</button>
             <a href="{{ url_for('items.edit_item', item_id=item.item_id) }}" class="btn btn-sm btn-secondary">编辑</a>
             {% if item.is_active %}
             <button class="btn btn-sm btn-secondary" onclick="toggleActive('{{ item.item_id }}', '{{ item.name }}', false)">停用</button>
@@ -151,6 +151,35 @@
 </div>
 {% endif %}
 
+<!-- 单个删除：取消 / 停用 / 彻底删除只在同一个弹窗内完成 -->
+<div id="itemDeleteModal" class="modal-mask" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="itemDeleteTitle">
+    <div class="modal">
+        <div class="modal-title" id="itemDeleteTitle">删除物品</div>
+        <div class="modal-desc" id="itemDeleteDesc"></div>
+        <div class="alert alert-warning mt-3">彻底删除只会移除当前物品及其当前库存关联，已有流水、菜谱和已保存菜单仍会保留历史快照。</div>
+        <div id="itemDeleteError" class="text-sm" style="color:var(--danger); margin-top:10px;"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" id="itemDeleteCancel" onclick="closeItemDelete()">取消</button>
+            <button type="button" class="btn btn-secondary" id="itemDeleteDeactivate" onclick="submitItemDeleteChoice('deactivate')">停用</button>
+            <button type="button" class="btn btn-danger" id="itemDeletePermanent" onclick="submitItemDeleteChoice('delete')">彻底删除</button>
+        </div>
+    </div>
+</div>
+
+<!-- 批量删除预览与确认 -->
+<div id="batchDeleteModal" class="modal-mask" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="batchDeleteTitle">
+    <div class="modal">
+        <div class="modal-title" id="batchDeleteTitle">确认批量彻底删除</div>
+        <div class="modal-desc" id="batchDeleteDesc"></div>
+        <div class="alert alert-warning mt-3">历史关联不会阻止删除；所有历史业务记录保留。执行时要么全部处理成功，要么整体回滚。</div>
+        <div id="batchDeleteError" class="text-sm" style="color:var(--danger); margin-top:10px;"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" id="batchDeleteCancel" onclick="closeBatchDelete()">取消</button>
+            <button type="button" class="btn btn-danger" id="batchDeleteConfirm" onclick="confirmBatchDelete()">确认彻底删除</button>
+        </div>
+    </div>
+</div>
+
 <!-- 入库 / 领用 弹窗 -->
 <div id="stockModal" class="modal-mask" style="display:none;">
     <div class="modal">
@@ -175,7 +204,7 @@
 var stockState = null;
 
 function openStock(btn, action) {
-    stockState = {id: btn.dataset.id, action: action};
+    stockState = {id: btn.dataset.id, action: action, unit: btn.dataset.unit || ''};
     var unit = btn.dataset.unit || '';
     var discrete = btn.dataset.discrete === '1';
     document.getElementById('stockTitle').textContent =
@@ -185,8 +214,7 @@ function openStock(btn, action) {
     document.getElementById('stockUnit').textContent = unit;
     var qty = document.getElementById('stockQty');
     qty.value = '1';
-    qty.step = discrete ? '1' : '0.01';
-    qty.min = discrete ? '1' : '0.001';
+    window.applyQuantityRules(qty, unit, false);
     document.getElementById('expiryWrap').style.display = action === 'inbound' ? '' : 'none';
     document.getElementById('stockExpiry').value = '';
     document.getElementById('stockModal').style.display = 'flex';
@@ -201,8 +229,10 @@ function closeStock() {
 function submitStock() {
     if (!stockState) return;
     var qty = document.getElementById('stockQty').value;
-    if (!qty || Number(qty) <= 0) {
-        if (window.showToast) showToast('请输入大于 0 的数量。', 'warning');
+    var quantityError = window.quantityInputError(qty, stockState.unit, false);
+    if (quantityError) {
+        if (window.showToast) showToast(quantityError, 'warning');
+        else alert(quantityError);
         return;
     }
     var payload = {quantity: qty};
@@ -249,20 +279,50 @@ function clearSelection() {
     allChecks().forEach(c => c.checked = false);
     refreshBatchBar();
 }
+var itemDeleteState = null;
+var itemDeletePending = false;
+
 function deleteItem(id, name) {
-    if (!confirm('确定彻底删除 "' + name + '" 吗？仅无历史记录的物品可以删除，删除后不可恢复。')) return;
-    fetch('/items/' + id + '/delete', {method: 'POST'})
-        .then(r => r.json())
-        .then(d => {
-            if (d.action === 'has_history') {
-                if (confirm(d.message + '\n\n是否改为「停用」？停用后历史记录保留，可随时启用。')) {
-                    toggleActive(id, name, false);
-                }
+    if (itemDeletePending) return;
+    itemDeleteState = {id: id, name: name};
+    document.getElementById('itemDeleteDesc').textContent =
+        '请选择对「' + name + '」的操作。打开此弹窗不会发送请求或改变数据。';
+    document.getElementById('itemDeleteError').textContent = '';
+    document.getElementById('itemDeleteModal').style.display = 'flex';
+}
+
+function setItemDeletePending(pending) {
+    itemDeletePending = pending;
+    ['itemDeleteCancel', 'itemDeleteDeactivate', 'itemDeletePermanent'].forEach(function (id) {
+        document.getElementById(id).disabled = pending;
+    });
+    document.getElementById('itemDeletePermanent').textContent = pending ? '处理中...' : '彻底删除';
+}
+
+function closeItemDelete() {
+    if (itemDeletePending) return;
+    itemDeleteState = null;
+    document.getElementById('itemDeleteModal').style.display = 'none';
+}
+
+function submitItemDeleteChoice(action) {
+    if (!itemDeleteState || itemDeletePending) return;
+    setItemDeletePending(true);
+    document.getElementById('itemDeleteError').textContent = '';
+    fetch('/items/' + itemDeleteState.id + '/' + action, {method: 'POST'})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d.success) {
+                document.getElementById('itemDeleteError').textContent = d.message || '操作失败，请稍后重试。';
+                setItemDeletePending(false);
                 return;
             }
-            if (window.showToast) showToast(d.message, d.success ? 'success' : 'error');
-            else alert(d.message);
-            if (d.success) setTimeout(() => location.reload(), 600);
+            if (window.showToast) showToast(d.message, 'success');
+            setTimeout(function () { location.reload(); }, 500);
+        })
+        .catch(function () {
+            document.getElementById('itemDeleteError').textContent = '网络或服务异常，数据未确认变更，请稍后重试。';
+            setItemDeletePending(false);
         });
 }
 
@@ -289,9 +349,8 @@ function doBatch(action, ids) {
         .then(r => r.json())
         .then(d => {
             window.__batchRunning = false;
-            var changed = (d.deleted || 0) + (d.deactivated || 0) + (d.activated || 0);
-            var type = (d.failed && d.failed.length) ? 'error'
-                : (changed === 0 ? 'warning' : (d.skipped_history ? 'warning' : 'success'));
+            var changed = (d.deactivated || 0) + (d.activated || 0);
+            var type = d.success ? (changed ? 'success' : 'warning') : 'error';
             if (window.showToast) showToast(d.message, type);
             else alert(d.message);
             if (changed > 0) setTimeout(() => location.reload(), 700);
@@ -302,11 +361,53 @@ function doBatch(action, ids) {
         });
 }
 
+var batchDeleteIds = [];
+var batchDeletePending = false;
+
+function setBatchDeletePending(pending) {
+    batchDeletePending = pending;
+    document.getElementById('batchDeleteCancel').disabled = pending;
+    document.getElementById('batchDeleteConfirm').disabled = pending;
+    document.getElementById('batchDeleteConfirm').textContent = pending ? '删除中...' : '确认彻底删除';
+}
+
+function closeBatchDelete() {
+    if (batchDeletePending) return;
+    batchDeleteIds = [];
+    document.getElementById('batchDeleteModal').style.display = 'none';
+}
+
+function confirmBatchDelete() {
+    if (!batchDeleteIds.length || batchDeletePending) return;
+    setBatchDeletePending(true);
+    document.getElementById('batchDeleteError').textContent = '';
+    fetch('/items/batch', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ids: batchDeleteIds, action: 'delete'})
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d.success) {
+                document.getElementById('batchDeleteError').textContent = d.message || '批量删除失败，数据未变更。';
+                setBatchDeletePending(false);
+                return;
+            }
+            if (window.showToast) showToast(d.message, 'success');
+            setTimeout(function () { location.reload(); }, 600);
+        })
+        .catch(function () {
+            document.getElementById('batchDeleteError').textContent = '网络或服务异常，请稍后重试。';
+            setBatchDeletePending(false);
+        });
+}
+
 function batchAction(action) {
-    if (window.__batchRunning) return;
+    if (window.__batchRunning || batchDeletePending) return;
     const ids = allChecks().filter(c => c.checked).map(c => c.value);
     if (!ids.length) {
-        (window.showToast || alert)('请先选择要操作的物品。');
+        if (window.showToast) showToast('请先选择要操作的物品。', 'warning');
+        else alert('请先选择要操作的物品。');
         return;
     }
     if (action === 'delete') {
@@ -319,19 +420,16 @@ function batchAction(action) {
             .then(r => r.json())
             .then(d => {
                 window.__batchRunning = false;
-                if (d.deletable === 0) {
-                    var tip = '已选 ' + ids.length + ' 个物品，但全部有历史记录，无法彻底删除。\n'
-                        + '如需隐藏，请使用「批量停用」（可随时启用）。';
-                    if (window.showToast) showToast('没有可删除的物品：全部有历史记录，请改用批量停用。', 'warning');
-                    else alert(tip);
+                if (!d.success) {
+                    if (window.showToast) showToast(d.message || '预览失败', 'error');
                     return;
                 }
-                var msg = '已选 ' + ids.length + ' 个物品：\n'
-                    + '· 可彻底删除：' + d.deletable + ' 个\n'
-                    + '· 有历史记录不可删除：' + d.has_history + ' 个';
-                if (d.missing) msg += '\n· 已不存在：' + d.missing + ' 个';
-                msg += '\n\n只会删除无历史记录的物品，其余保持不变。确定继续吗？';
-                if (confirm(msg)) doBatch('delete', ids);
+                batchDeleteIds = ids;
+                var msg = '已选择 ' + d.selected + ' 个；可处理 ' + d.processable + ' 个；其中 '
+                    + d.has_history + ' 个有需要保留的历史关联；已不存在 ' + d.missing + ' 个。';
+                document.getElementById('batchDeleteDesc').textContent = msg;
+                document.getElementById('batchDeleteError').textContent = '';
+                document.getElementById('batchDeleteModal').style.display = 'flex';
             })
             .catch(function () {
                 window.__batchRunning = false;

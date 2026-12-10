@@ -27,8 +27,8 @@
             <input type="number" id="qty-{{ item.item_id }}" class="form-control"
                    style="width:88px; height:32px;"
                    min="{{ 1 if item.is_discrete else 0.001 }}"
-                   step="{{ 1 if item.is_discrete else 0.01 }}"
-                   value="1" inputmode="decimal">
+                   step="{{ 1 if item.is_discrete else 0.001 }}"
+                   value="1" inputmode="decimal" data-unit="{{ item.unit }}">
             <button class="btn btn-sm btn-primary" onclick="quick('{{ item.item_id }}','inbound')">入库</button>
             <button class="btn btn-sm btn-secondary" onclick="quick('{{ item.item_id }}','consume')">领用</button>
         </div>
@@ -48,6 +48,12 @@
 function quick(itemId, action) {
     var input = document.getElementById('qty-' + itemId);
     var qty = input ? input.value : '';
+    var error = window.quantityInputError(qty, input ? input.dataset.unit : '', false);
+    if (error) {
+        if (window.showToast) showToast(error, 'warning');
+        else alert(error);
+        return;
+    }
     fetch('/items/' + itemId + '/' + action, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
