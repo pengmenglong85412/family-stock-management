@@ -75,7 +75,7 @@ http://127.0.0.1:5000
 
 ## 部署到 Render
 
-项目已附带 `render.yaml`，使用 gunicorn + 持久磁盘运行 Flask。
+项目已附带 `render.yaml`，默认使用 **Render 免费实例 + gunicorn** 运行 Flask。
 
 1. 将项目推送到 GitHub 仓库；
 2. 在 Render 控制台选择 **New → Blueprint**，连接该仓库，Render 会读取 `render.yaml`；
@@ -84,13 +84,12 @@ http://127.0.0.1:5000
 `render.yaml` 关键配置：
 
 - 启动命令：`gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT app:app`
-- `DATA_DIR=/var/data`、`DATABASE_PATH=/var/data/family_stock.db` 指向持久磁盘；
-- `SECRET_KEY` 由 Render 自动生成；
-- 持久磁盘需要 `starter` 及以上付费实例。
+- `plan: free`，不配置付费持久磁盘；
+- 数据库使用项目内临时文件系统，`SECRET_KEY` 由 Render 自动生成。
 
-> 免费实例不支持持久磁盘：若改用 `plan: free`，请删除 `disk` 段并移除 `DATA_DIR` / `DATABASE_PATH`，
-> 此时数据库位于临时文件系统，**每次重新部署或实例重启都会重置数据**，仅适合演示。
-> 演示数据目录默认读取项目内 `data/demo/`，与数据库存放位置解耦，部署后仍可在「数据导入」中加载。
+> **免费实例的数据会在重新部署、实例重启或休眠唤醒后重置**，仅适合课程演示。
+> 演示数据目录默认读取项目内 `data/demo/`，部署后可在「数据导入」中重新加载。
+> 如需长期保留数据，可改用 `starter` 及以上实例，并配置持久磁盘与 `DATA_DIR` / `DATABASE_PATH`。
 
 本地运行不受影响：未设置环境变量时仍使用项目下的 `data/family_stock.db`，监听 `127.0.0.1:5000`。
 
